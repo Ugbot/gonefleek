@@ -1,0 +1,67 @@
+{
+  "source": "joinfleek.com",
+  "scraped_at": "2026-07-11T10:30:00Z",
+  "listings": [
+    {
+      "external_id": "jf-501-bale-uk-01",
+      "source_url": "https://www.joinfleek.com/listings/levis-501-bale-uk",
+      "title": "Levi's 501 Vintage Denim Bale",
+      "description": "Bulk vintage Levi's 501 denim sourced from UK raghouses. Mixed waist 28-36, grade A/B.",
+      "supplier_name": "North London Raghouse",
+      "category": "denim",
+      "grade": "A/B",
+      "quantity": 60,
+      "price": 540.0,
+      "country": "UK",
+      "image_url": "https://images.joinfleek.com/demo/levis-501-bale.jpg"
+    },
+    {
+      "external_id": "jf-y2k-velour-02",
+      "source_url": "https://www.joinfleek.com/listings/y2k-velour-tracksuits",
+      "title": "Y2K Velour Tracksuit Bundle",
+      "description": "Juicy-style velour tracksuits and matching sets. Ideal for Depop/Etsy sellers.",
+      "supplier_name": "LA Deadstock Traders",
+      "category": "y2k",
+      "grade": "B/C",
+      "quantity": 45,
+      "price": 315.0,
+      "country": "USA",
+      "image_url": "https://images.joinfleek.com/demo/y2k-velour.jpg"
+    },
+    {
+      "external_id": "jf-nike-fleece-03",
+      "source_url": "https://www.joinfleek.com/listings/nike-adidas-fleece-mix",
+      "title": "Nike & Adidas Branded Fleece Mix",
+      "description": "Grade A/B branded sportswear fleece. Hoodies and quarter-zips with visible logos.",
+      "supplier_name": "Amsterdam Vintage Exports",
+      "category": "sportswear",
+      "grade": "A/B",
+      "quantity": 35,
+      "price": 455.0,
+      "country": "Netherlands",
+      "image_url": "https://images.joinfleek.com/demo/nike-fleece.jpg"
+    },
+    {
+      "listing_title": "Carhartt Workwear Jacket Lot",
+      "vendor": "Karachi Wholesale Vintage",
+      "product_category": "outerwear",
+      "condition": "B",
+      "pieces": 28,
+      "list_price": 392.0,
+      "origin_country": "Pakistan",
+      "url": "https://www.joinfleek.com/listings/carhartt-jacket-lot",
+      "id": "jf-carhartt-04"
+    },
+    {
+      "name": "Single Stitch Graphic Tee Box",
+      "seller": "Bangkok Bundle Co",
+      "type": "tees",
+      "grading": "B/C",
+      "qty": 100,
+      "asking_price": 275.0,
+      "location": "Thailand",
+      "listing_url": "https://www.joinfleek.com/listings/single-stitch-tee-box",
+      "listing_id": "jf-tees-05"
+    }
+  ]
+}

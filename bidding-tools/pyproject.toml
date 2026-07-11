@@ -1,0 +1,16 @@
+[project]
+name = "gonefleek-bidding-tools"
+version = "0.1.0"
+description = "Bidding bots, simulators, and CLI helpers for the GoneFleek market maker"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.1",
+    "websockets>=16.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gonefleek_bidding"]
