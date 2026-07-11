@@ -19,13 +19,23 @@ _FIELD_ALIASES: dict[str, list[str]] = {
     "title": ["title", "name", "listing_title", "product_name"],
     "description": ["description", "details", "summary", "body"],
     "supplier_name": ["supplier_name", "vendor", "seller", "supplier", "shop_name"],
+    "vendor_id": ["vendor_id", "supplier_id", "seller_id", "shop_id"],
     "category": ["category", "type", "product_category", "collection"],
     "grade": ["grade", "condition", "quality_grade", "grading"],
     "quantity": ["quantity", "qty", "pieces", "unit_count", "moq"],
     "price": ["price", "list_price", "asking_price", "bundle_price", "amount"],
+    "total_price": ["total_price", "bundle_total", "price_with_shipping"],
+    "unit_price": ["unit_price", "price_per_piece", "price_per_unit"],
+    "currency": ["currency", "currency_code"],
+    "currency_inferred": ["currency_inferred"],
+    "shipping_included": ["shipping_included"],
     "country": ["country", "origin_country", "supplier_country", "location"],
     "image_url": ["image_url", "image", "thumbnail", "photo_url", "cover_image"],
     "scraped_at": ["scraped_at", "captured_at", "fetched_at"],
+    "supplier_confidence": ["supplier_confidence"],
+    "grade_confidence": ["grade_confidence"],
+    "country_confidence": ["country_confidence"],
+    "price_confidence": ["price_confidence"],
 }
 
 
@@ -94,11 +104,19 @@ class ScrapedDataLoader:
             payload["category"] = self._infer_category(str(payload["title"]))
         if "quantity" not in payload:
             payload["quantity"] = self._infer_quantity(str(payload["title"]), record)
-        if "price" not in payload:
+        if "price" not in payload and "total_price" not in payload:
             raise ValueError(f"scraped record missing price: {payload.get('title')}")
 
         payload["quantity"] = int(payload["quantity"])
-        payload["price"] = float(str(payload["price"]).replace(",", "").replace("£", "").replace("$", ""))
+        if "price" in payload:
+            payload["price"] = float(
+                str(payload["price"]).replace(",", "").replace("£", "").replace("$", "")
+            )
+        for key in ("total_price", "unit_price"):
+            if key in payload:
+                payload[key] = float(
+                    str(payload[key]).replace(",", "").replace("£", "").replace("$", "")
+                )
         return ScrapedListing.model_validate(payload)
 
     def _infer_category(self, title: str) -> str:
@@ -180,16 +198,35 @@ class SyntheticDataGenerator:
     }
 
     SUPPLIER_PREFIXES = [
-        "Vintage", "Retro", "Archive", "Thrift", "Wholesale", "Deadstock", "Curated"
+        "Vintage",
+        "Retro",
+        "Archive",
+        "Thrift",
+        "Wholesale",
+        "Deadstock",
+        "Curated",
     ]
     SUPPLIER_SUFFIXES = [
-        "Collective", "Depot", "Vault", "Traders", "Exports", "Supply", "Warehouse"
+        "Collective",
+        "Depot",
+        "Vault",
+        "Traders",
+        "Exports",
+        "Supply",
+        "Warehouse",
     ]
     COUNTRIES = ["UK", "Pakistan", "India", "USA", "Netherlands", "Thailand", "Italy"]
     BUYER_NAMES = [
-        "Denim District", "Retro Rack", "Street Archive", "Loop Resale",
-        "North Quarter Vintage", "Railway Reworks", "Campus Thrift Co",
-        "Brick Lane Buyers", "Pacific Pickers", "Midwest Bale Club",
+        "Denim District",
+        "Retro Rack",
+        "Street Archive",
+        "Loop Resale",
+        "North Quarter Vintage",
+        "Railway Reworks",
+        "Campus Thrift Co",
+        "Brick Lane Buyers",
+        "Pacific Pickers",
+        "Midwest Bale Club",
     ]
 
     def __init__(self, seed: int | None = None) -> None:
@@ -221,11 +258,13 @@ class SyntheticDataGenerator:
             else:
                 name = f"{self._faker.company()} Resale"
             slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-            buyers.append({
-                "name": name,
-                "email": f"{slug}@buyer.synthetic",
-                "role": "buyer",
-            })
+            buyers.append(
+                {
+                    "name": name,
+                    "email": f"{slug}@buyer.synthetic",
+                    "role": "buyer",
+                }
+            )
         return buyers
 
     def generate_lots(self, count: int, supplier_names: list[str]) -> list[dict]:
@@ -239,26 +278,32 @@ class SyntheticDataGenerator:
             reserve_ratio = random.uniform(0.55, 0.8)
             reserve_price = round(ask_price * reserve_ratio, 2)
             auction_type = random.choice([AuctionType.ENGLISH, AuctionType.DUTCH])
-            floor_price = round(reserve_price * random.uniform(0.9, 1.05), 2) if auction_type == AuctionType.DUTCH else 0.0
+            floor_price = (
+                round(reserve_price * random.uniform(0.9, 1.05), 2)
+                if auction_type == AuctionType.DUTCH
+                else 0.0
+            )
 
             title = random.choice(profile["titles"])
             supplier_name = random.choice(supplier_names)
-            lots.append({
-                "external_id": f"synthetic-{index + 1:04d}",
-                "title": f"{title} ({quantity} pcs)",
-                "description": (
-                    f"Synthetic liquidation lot generated for hackathon demos. "
-                    f"Supplier {supplier_name} clearing {category} inventory."
-                ),
-                "supplier_name": supplier_name,
-                "category": category,
-                "grade": random.choice(profile["grades"]),
-                "quantity": quantity,
-                "price": ask_price,
-                "reserve_price": reserve_price,
-                "floor_price": floor_price,
-                "auction_type": auction_type.value,
-                "country": random.choice(self.COUNTRIES),
-                "image_url": f"https://picsum.photos/seed/gonefleek-{index}/640/480",
-            })
+            lots.append(
+                {
+                    "external_id": f"synthetic-{index + 1:04d}",
+                    "title": f"{title} ({quantity} pcs)",
+                    "description": (
+                        f"Synthetic liquidation lot generated for hackathon demos. "
+                        f"Supplier {supplier_name} clearing {category} inventory."
+                    ),
+                    "supplier_name": supplier_name,
+                    "category": category,
+                    "grade": random.choice(profile["grades"]),
+                    "quantity": quantity,
+                    "price": ask_price,
+                    "reserve_price": reserve_price,
+                    "floor_price": floor_price,
+                    "auction_type": auction_type.value,
+                    "country": random.choice(self.COUNTRIES),
+                    "image_url": f"https://picsum.photos/seed/gonefleek-{index}/640/480",
+                }
+            )
         return lots

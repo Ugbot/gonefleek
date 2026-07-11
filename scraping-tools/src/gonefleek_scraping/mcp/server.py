@@ -7,6 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from gonefleek_scraping.api.deps import get_scrape_service
+from gonefleek_scraping.config import settings
 from gonefleek_scraping.schemas.jobs import AbsorbRequest, ImportRequest, ScrapeJobCreate
 
 mcp = FastMCP(
@@ -39,6 +40,7 @@ async def start_scrape(
     max_items_per_category: int = 10,
     enrich_product_details: bool = True,
     trigger_import: bool = False,
+    request_delay_seconds: float = settings.request_delay_seconds,
 ) -> dict[str, Any]:
     """Start a background scrape job for joinfleek.com collection pages."""
     config = ScrapeJobCreate(
@@ -46,6 +48,7 @@ async def start_scrape(
         max_items_per_category=max_items_per_category,
         enrich_product_details=enrich_product_details,
         trigger_import=trigger_import,
+        request_delay_seconds=request_delay_seconds,
     )
     job = await _service().start_job(config)
     return job.model_dump(mode="json")
@@ -73,6 +76,7 @@ async def absorb_more_data(
     max_items_per_category: int = 20,
     enrich_product_details: bool = True,
     trigger_import: bool = True,
+    request_delay_seconds: float = settings.request_delay_seconds,
 ) -> dict[str, Any]:
     """Absorb more listing data from joinfleek.com and optionally import to market API."""
     request = AbsorbRequest(
@@ -80,6 +84,7 @@ async def absorb_more_data(
         max_items_per_category=max_items_per_category,
         enrich_product_details=enrich_product_details,
         trigger_import=trigger_import,
+        request_delay_seconds=request_delay_seconds,
     )
     job = await _service().absorb_more(request)
     return job.model_dump(mode="json")
@@ -93,7 +98,7 @@ async def list_scraped_files() -> list[dict[str, Any]]:
 
 
 @mcp.tool()
-async def import_to_market(go_live: bool = True, duration_minutes: int = 60) -> dict[str, Any]:
+async def import_to_market(go_live: bool = False, duration_minutes: int = 60) -> dict[str, Any]:
     """Import all scraped JSON files into the GoneFleek market API."""
     request = ImportRequest(go_live=go_live, duration_minutes=duration_minutes)
     return await _service().import_to_market(request)

@@ -31,6 +31,7 @@ async def run(args: argparse.Namespace) -> dict:
         max_items_per_category=args.max_items,
         enrich_product_details=not args.no_enrich,
         trigger_import=args.import_data,
+        request_delay_seconds=args.request_delay,
     )
     if args.wait:
         return await service.run_sync(config, session_id=args.session_id)
@@ -53,6 +54,12 @@ def main() -> None:
         help="Comma-separated collection slugs (e.g. denim,y2k)",
     )
     parser.add_argument("--max-items", type=int, default=settings.max_items_per_category)
+    parser.add_argument(
+        "--request-delay",
+        type=float,
+        default=settings.request_delay_seconds,
+        help="Seconds between HTTP requests (default: slow crawl)",
+    )
     parser.add_argument("--import", dest="import_data", action="store_true", help="POST to API after export")
     parser.add_argument("--no-enrich", action="store_true", help="Skip product detail enrichment")
     parser.add_argument("--session-id", type=str, default=None)

@@ -92,6 +92,39 @@ cd scraping-tools
 uv run gonefleek-scrape --categories denim --max-items 5 --import
 ```
 
+Imported listings become priced draft lots rather than going live immediately.
+The API preserves scrape history, creates deterministic supplier personas, and
+uses QLever category cohorts plus SQLite evidence to set ask/reserve/floor
+prices. Auction outcomes feed back into later quotes with higher weight than
+listing asks.
+
+Launch the staged suppliers and generate buyer demand:
+
+```bash
+cd bidding-tools
+uv run gonefleek-simulate --seed 2026 --buyers 12 --duration 60
+```
+
+This drives the existing REST/WebSocket market and prints sell-through,
+clearing-price, bid-depth, supplier-revenue, and timing metrics.
+
+## Seller liquidation dashboard
+
+```bash
+cd seller-dashboard
+npm install
+npm run build
+cd ../api
+uv run gonefleek-offers backfill
+uv run gonefleek
+```
+
+Open `http://127.0.0.1:8000/seller`. Scraped draft inventory becomes decaying
+fixed-price offers with protected floors and volume tiers. Buyers can assemble
+atomic multi-supplier consignments by natural-language/vector similarity,
+semantic tags, exact quantity, and target all-in total. Remaining stock can be
+sent to the existing English/Dutch auction market.
+
 ## CyRedis cache
 
 The API caches lots, bids, and market feed events via agentkit's CyRedis layer.

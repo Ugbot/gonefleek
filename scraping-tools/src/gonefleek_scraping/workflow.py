@@ -37,11 +37,17 @@ async def run_scrape_workflow(
     max_items_per_category: int = 10,
     trigger_import: bool = False,
     enrich_product_details: bool | None = None,
+    request_delay_seconds: float | None = None,
 ) -> dict[str, Any]:
     enrich = (
         settings.enrich_product_details
         if enrich_product_details is None
         else enrich_product_details
+    )
+    request_delay = (
+        settings.request_delay_seconds
+        if request_delay_seconds is None
+        else request_delay_seconds
     )
     planner = build_scrape_planner(trigger_import=trigger_import)
     hub = build_scrape_hub(session_id)
@@ -58,6 +64,7 @@ async def run_scrape_workflow(
             "max_items_per_category": max_items_per_category,
             "enrich_product_details": enrich,
             "trigger_import": trigger_import,
+            "request_delay_seconds": request_delay,
         }
     )
     outcome = await orchestrator.run(state)

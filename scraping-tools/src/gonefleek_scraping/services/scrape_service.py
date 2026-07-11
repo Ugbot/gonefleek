@@ -51,6 +51,7 @@ class ScrapeService:
             max_items_per_category=request.max_items_per_category,
             enrich_product_details=request.enrich_product_details,
             trigger_import=request.trigger_import,
+            request_delay_seconds=request.request_delay_seconds,
         )
         return await self.start_job(config)
 
@@ -113,6 +114,7 @@ class ScrapeService:
             last_completed_job_id=last.id if last else None,
             mcp_enabled=settings.mcp_enabled,
             output_dir=str(settings.scrape_output_dir.resolve()),
+            default_request_delay_seconds=settings.request_delay_seconds,
         )
 
     async def run_sync(
@@ -129,6 +131,7 @@ class ScrapeService:
             max_items_per_category=config.max_items_per_category,
             trigger_import=config.trigger_import,
             enrich_product_details=config.enrich_product_details,
+            request_delay_seconds=config.request_delay_seconds,
         )
 
     async def _run_job(self, job_id: str) -> None:
@@ -141,6 +144,7 @@ class ScrapeService:
             max_items_per_category=job.max_items_per_category,
             enrich_product_details=job.enrich_product_details,
             trigger_import=job.trigger_import,
+            request_delay_seconds=job.request_delay_seconds,
         )
         try:
             result = await self.run_sync(config, session_id=job.session_id)

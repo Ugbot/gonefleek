@@ -42,6 +42,8 @@ uv run gonefleek-scraper
 | `list_scraped_files` | List exported JSON in `api/data/scraped/` |
 | `import_to_market` | Push scraped files into GoneFleek market API |
 
+All scrape tools accept `request_delay_seconds` (default **15**) to throttle HTTP requests.
+
 ## MCP resources
 
 | Resource | Purpose |
@@ -65,7 +67,7 @@ OpenAPI docs: http://127.0.0.1:8010/docs
 
 ## Typical Cursor flow
 
-1. `absorb_more_data(categories=["denim","y2k"], max_items_per_category=10, trigger_import=true)`
+1. `absorb_more_data(categories=["denim","y2k"], max_items_per_category=10, request_delay_seconds=15, trigger_import=true)`
 2. `get_scrape_job(job_id="job-...")` until `status` is `completed`
 3. `list_scraped_files()` to verify export
 

@@ -13,6 +13,7 @@ class ScraperSettings(BaseSettings):
     max_items_per_category: int = 10
     enrich_product_details: bool = True
     request_timeout: float = 30.0
+    request_delay_seconds: float = 15.0
     user_agent: str = "GoneFleekScraper/0.1 (hackathon)"
 
     api_host: str = "0.0.0.0"

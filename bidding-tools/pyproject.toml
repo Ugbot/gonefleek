@@ -8,6 +8,9 @@ dependencies = [
     "websockets>=16.1",
 ]
 
+[project.scripts]
+gonefleek-simulate = "gonefleek_bidding.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

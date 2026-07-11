@@ -26,6 +26,17 @@ gf:Lot a owl:Class ;
 gf:Bid a owl:Class ;
     rdfs:label "Bid"@en .
 
+gf:PriceObservation a owl:Class ;
+    rdfs:label "Price observation"@en .
+
+gf:InventoryOffer a owl:Class ; rdfs:label "Inventory offer"@en .
+gf:OfferPurchase a owl:Class ; rdfs:label "Offer purchase"@en .
+gf:ConsignmentOrder a owl:Class ; rdfs:label "Consignment order"@en .
+gf:ConsignmentFill a owl:Class ; rdfs:label "Consignment fill"@en .
+gf:SellerPolicy a owl:Class ; rdfs:label "Seller policy"@en .
+gf:VolumeDiscountTier a owl:Class ; rdfs:label "Volume discount tier"@en .
+gf:SemanticTag a owl:Class ; rdfs:subClassOf skos:Concept .
+
 gf:suppliedBy a owl:ObjectProperty ;
     rdfs:domain gf:Lot ;
     rdfs:range gf:Supplier .
@@ -71,6 +82,16 @@ gf:bidStatus a owl:ObjectProperty ;
 gf:dataSource a owl:ObjectProperty ;
     rdfs:domain gf:Lot ;
     rdfs:range skos:Concept .
+
+gf:observedLot a owl:ObjectProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range gf:Lot .
+
+gf:purchasedFrom a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
+gf:partOfConsignment a owl:ObjectProperty ; rdfs:range gf:ConsignmentOrder .
+gf:filledFrom a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
+gf:tierFor a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
+gf:tagFor a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
 
 gf:name a owl:DatatypeProperty ;
     rdfs:domain gf:Participant ;
@@ -119,6 +140,46 @@ gf:minBidIncrement a owl:DatatypeProperty ;
 gf:bidAmount a owl:DatatypeProperty ;
     rdfs:domain gf:Bid ;
     rdfs:range xsd:decimal .
+
+gf:totalPrice a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:decimal .
+
+gf:unitPrice a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+gf:currency a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:string .
+
+gf:confidence a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:decimal .
+
+gf:observationSource a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:string .
+
+gf:sourceName a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:string .
+
+gf:observedAt a owl:DatatypeProperty ;
+    rdfs:domain gf:PriceObservation ;
+    rdfs:range xsd:dateTime .
+
+gf:quantityRemaining a owl:DatatypeProperty ; rdfs:range xsd:integer .
+gf:baseUnitPrice a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:floorUnitPrice a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:decayPercent a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:discountPercent a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:floorRatio a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:minimumQuantity a owl:DatatypeProperty ; rdfs:range xsd:integer .
+gf:targetTotal a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:matchScore a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+gf:queryText a owl:DatatypeProperty ; rdfs:range xsd:string .
+gf:offerStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
+gf:consignmentStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
 
 gf:country a owl:DatatypeProperty ;
     rdfs:domain gf:Lot ;

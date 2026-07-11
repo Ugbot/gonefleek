@@ -36,6 +36,7 @@ class JobStore:
                     max_items_per_category INTEGER NOT NULL,
                     enrich_product_details INTEGER NOT NULL,
                     trigger_import INTEGER NOT NULL,
+                    request_delay_seconds REAL NOT NULL DEFAULT 15.0,
                     session_id TEXT NOT NULL,
                     result TEXT,
                     error TEXT,
@@ -44,7 +45,19 @@ class JobStore:
                 )
                 """
             )
+            self._ensure_column(conn, "scrape_jobs", "request_delay_seconds", "REAL NOT NULL DEFAULT 15.0")
             conn.commit()
+
+    def _ensure_column(
+        self,
+        conn: sqlite3.Connection,
+        table: str,
+        column: str,
+        definition: str,
+    ) -> None:
+        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
     def create_job(self, config: ScrapeJobCreate, *, session_id: str | None = None) -> ScrapeJobRead:
         job_id = f"job-{uuid.uuid4().hex[:12]}"
@@ -55,9 +68,9 @@ class JobStore:
                 """
                 INSERT INTO scrape_jobs (
                     id, status, categories, max_items_per_category,
-                    enrich_product_details, trigger_import, session_id,
-                    result, error, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    enrich_product_details, trigger_import, request_delay_seconds,
+                    session_id, result, error, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     job_id,
@@ -66,6 +79,7 @@ class JobStore:
                     config.max_items_per_category,
                     int(config.enrich_product_details),
                     int(config.trigger_import),
+                    config.request_delay_seconds,
                     sid,
                     None,
                     None,
@@ -160,6 +174,7 @@ class JobStore:
             max_items_per_category=row["max_items_per_category"],
             enrich_product_details=bool(row["enrich_product_details"]),
             trigger_import=bool(row["trigger_import"]),
+            request_delay_seconds=float(row["request_delay_seconds"]),
             session_id=row["session_id"],
             result=result,
             error=row["error"],

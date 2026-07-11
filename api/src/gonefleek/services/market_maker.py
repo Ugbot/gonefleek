@@ -13,8 +13,10 @@ from gonefleek.models.entities import (
     DataSource,
     Lot,
     LotStatus,
+    ObservationSource,
     Participant,
     ParticipantRole,
+    PriceObservation,
 )
 from gonefleek.ontology import ResourceKind, ontology_sync
 from gonefleek.schemas import (
@@ -412,6 +414,7 @@ class MarketMakerService:
         await self.session.refresh(winning_bid)
         ontology_sync.enqueue(ResourceKind.LOT, lot.id)
         ontology_sync.enqueue(ResourceKind.BID, winning_bid.id)
+        await self._record_match_observation(lot, winning_bid)
 
         result = LotMatchResult(
             lot=LotRead.model_validate(lot),
@@ -427,3 +430,34 @@ class MarketMakerService:
         )
         cache_service.invalidate_lots(lot.id)
         return result
+
+    async def _record_match_observation(self, lot: Lot, bid: Bid) -> None:
+        external_id = f"match:{lot.id}:{bid.id}"
+        existing = await self.session.execute(
+            select(PriceObservation.id).where(
+                PriceObservation.source == ObservationSource.AUCTION_MATCH,
+                PriceObservation.external_id == external_id,
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            return
+        observation = PriceObservation(
+            source=ObservationSource.AUCTION_MATCH,
+            source_name="gonefleek-market",
+            external_id=external_id,
+            observed_at=utcnow(),
+            category=lot.category,
+            grade=lot.grade,
+            country=lot.country,
+            quantity=lot.quantity,
+            total_price=bid.amount,
+            unit_price=bid.amount / lot.quantity,
+            currency="GBP",
+            confidence=1.0,
+            source_url=lot.source_url,
+            lot_id=lot.id,
+        )
+        self.session.add(observation)
+        await self.session.commit()
+        await self.session.refresh(observation)
+        ontology_sync.enqueue(ResourceKind.PRICE_OBSERVATION, observation.id)

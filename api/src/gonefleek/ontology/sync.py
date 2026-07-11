@@ -8,7 +8,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gonefleek.config import settings
 from gonefleek.database import SessionLocal
-from gonefleek.models.entities import Bid, Lot, Participant
+from gonefleek.models.entities import (
+    Bid,
+    ConsignmentFill,
+    ConsignmentOrder,
+    InventoryOffer,
+    Lot,
+    OfferPurchase,
+    OfferSemanticTag,
+    Participant,
+    PriceObservation,
+    SellerPolicy,
+    VolumeDiscountTier,
+)
 from gonefleek.ontology.client import QLeverClient, QLeverError
 from gonefleek.ontology.namespaces import MARKET_GRAPH, ResourceKind, resource_iri
 from gonefleek.ontology.projector import Entity, RdfProjector
@@ -19,6 +31,14 @@ _MODEL_BY_KIND = {
     ResourceKind.PARTICIPANT: Participant,
     ResourceKind.LOT: Lot,
     ResourceKind.BID: Bid,
+    ResourceKind.PRICE_OBSERVATION: PriceObservation,
+    ResourceKind.OFFER: InventoryOffer,
+    ResourceKind.PURCHASE: OfferPurchase,
+    ResourceKind.CONSIGNMENT: ConsignmentOrder,
+    ResourceKind.CONSIGNMENT_FILL: ConsignmentFill,
+    ResourceKind.SELLER_POLICY: SellerPolicy,
+    ResourceKind.DISCOUNT_TIER: VolumeDiscountTier,
+    ResourceKind.SEMANTIC_TAG: OfferSemanticTag,
 }
 
 
@@ -112,9 +132,41 @@ class OntologySyncService:
             bids = list(
                 (await session.execute(select(Bid).order_by(Bid.id))).scalars().all()
             )
+            observations = list(
+                (
+                    await session.execute(
+                        select(PriceObservation).order_by(PriceObservation.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            extra_entities: list[Entity] = []
+            for model in (
+                InventoryOffer,
+                OfferPurchase,
+                ConsignmentOrder,
+                ConsignmentFill,
+                SellerPolicy,
+                VolumeDiscountTier,
+                OfferSemanticTag,
+            ):
+                extra_entities.extend(
+                    list(
+                        (await session.execute(select(model).order_by(model.id)))
+                        .scalars()
+                        .all()
+                    )
+                )
 
             await self._client.update(f"CLEAR SILENT GRAPH {MARKET_GRAPH.n3()}")
-            entities: list[Entity] = [*participants, *lots, *bids]
+            entities: list[Entity] = [
+                *participants,
+                *lots,
+                *bids,
+                *observations,
+                *extra_entities,
+            ]
             for offset in range(0, len(entities), self._batch_size):
                 triples = "\n".join(
                     self._projector.project(entity)

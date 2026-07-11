@@ -38,6 +38,12 @@ uv run gonefleek-seed scraped --file sample_listings.json
 uv run gonefleek-seed scraped --all
 ```
 
+Scraped imports create or update draft lots. Each timestamped listing becomes
+an immutable `PriceObservation`; a later scrape updates pricing and metadata
+only while its lot remains draft. Live and terminal auction history is never
+rewritten. Real vendor identities map to stable `SupplierProfile` records, and
+unknown vendors are deterministically partitioned into category supply desks.
+
 ## API
 
 - `POST /api/v1/data/synthetic` — generate synthetic marketplace data
@@ -49,6 +55,8 @@ uv run gonefleek-seed scraped --all
 - `POST /api/v1/lots/{id}/go-live` — start auction
 - `POST /api/v1/lots/{id}/bids` — place bid
 - `POST /api/v1/lots/{id}/instant-buy` — buy at ask immediately
+- `GET /api/v1/pricing/quote` — typed category/grade/country pricing guidance
+- `GET /api/v1/simulation/suppliers` — staged supplier behavior profiles
 - `WS /ws/market` — global realtime feed
 - `WS /ws/lots/{id}` — lot-specific feed
 
@@ -63,6 +71,7 @@ The vocabulary in `../ontology/gonefleek.ttl` defines:
 - participants specialized as suppliers and buyers
 - lots, bids, ownership, bidding, and winning-bid relationships
 - prices, quantities, grades, provenance, and timestamps
+- scraped and matched-auction price observations with normalized unit prices
 - SKOS concepts for auction type, lot/bid status, and data source
 - a small clothing category hierarchy; unknown category strings become stable
   concepts beneath `VintageClothing`
@@ -131,3 +140,46 @@ QLEVER_TEST_CONTAINER=<qlever-container-name> \
 `QLEVER_TEST_URL` and `QLEVER_TEST_ACCESS_TOKEN` override the default local
 endpoint and token. Setting `QLEVER_TEST_CONTAINER` enables the outage/restart
 recovery test using Podman; without it, only that test is skipped.
+
+## Price discovery
+
+Pricing uses bundle-normalized GBP unit prices. QLever selects semantically
+compatible category cohorts; SQLite loads the authoritative numeric evidence,
+and the API computes recency-weighted quantiles.
+
+- scraped asking prices provide cold-start evidence
+- matched auction prices have three times the source weight
+- cohort fallback is category+grade+country, category+grade, category, then the
+  current listing anchor
+- quotes include ask, reserve, floor, bid increment, unit price, sample count,
+  confidence, and provenance
+- when QLever is unavailable, exact-category SQLite evidence is used without
+  blocking imports or bids
+
+Every English or Dutch match records a transaction observation, so repeated
+simulations progressively replace listing assumptions with clearing prices.
+The API exposes typed quote results but never exposes SPARQL.
+
+## Inventory offers and consignments
+
+`gonefleek-offers backfill` converts scraped draft lots into active offers
+without deleting source history. Offer unit price compounds toward its floor:
+
+```text
+max(floor, base × (1 - decay_rate) ^ completed_intervals)
+```
+
+The highest eligible quantity tier discounts the decayed price, but never
+below the floor.
+
+- `GET/POST /api/v1/offers`
+- `PATCH /api/v1/offers/{id}`
+- `POST /api/v1/offers/{id}/purchase`
+- `POST /api/v1/offers/{id}/pause|resume`
+- `POST /api/v1/offers/{id}/auction-remainder`
+- `POST /api/v1/consignment-orders/fill-or-kill`
+
+Fill-or-kill orders combine multiple offers atomically. Exact quantity and
+target+tolerance are hard limits; buyer presets weight price, local
+`all-MiniLM-L6-v2` vector similarity, and QLever-backed semantic tags. Retries
+with the same buyer/idempotency key return the original terminal result.

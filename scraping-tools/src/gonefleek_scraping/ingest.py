@@ -10,6 +10,8 @@ from agentkit.goap import _hashable_fact_value
 from agentkit.htn import TaskNetworkState
 from agentkit.ingestors import BatchIngestor, IngestMode, Ingestor
 
+from gonefleek_scraping.config import settings
+
 
 @dataclass
 class ScrapeBatchIngestor(BatchIngestor):
@@ -29,6 +31,9 @@ class ScrapeBatchIngestor(BatchIngestor):
             ),
             "enrich_product_details": bool(
                 state.get("enrich_product_details", False)
+            ),
+            "request_delay_seconds": float(
+                state.get("request_delay_seconds", settings.request_delay_seconds)
             ),
         }
         result = await conn.fetch(query=query)

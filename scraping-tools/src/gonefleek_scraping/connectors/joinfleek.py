@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -16,6 +17,9 @@ class JoinFleekConnector(Connector):
     name: str = "joinfleek"
     base_url: str = field(default_factory=lambda: settings.joinfleek_base_url)
     timeout: float = field(default_factory=lambda: settings.request_timeout)
+    request_delay: float = field(
+        default_factory=lambda: settings.request_delay_seconds
+    )
     user_agent: str = field(default_factory=lambda: settings.user_agent)
 
     async def fetch(self, *, query: dict[str, Any] | None = None) -> ConnectorResult:
@@ -23,6 +27,9 @@ class JoinFleekConnector(Connector):
         categories = query.get("categories") or settings.default_categories
         max_items = int(query.get("max_items_per_category", settings.max_items_per_category))
         enrich = bool(query.get("enrich_product_details", settings.enrich_product_details))
+        request_delay = float(
+            query.get("request_delay_seconds", self.request_delay)
+        )
 
         pages: list[dict[str, Any]] = []
         errors: list[str] = []
@@ -39,12 +46,14 @@ class JoinFleekConnector(Connector):
                     pages.append({
                         "page_type": "collection",
                         "category": category,
+                        "max_items": max_items,
                         "url": collection_url,
                         "html": response.text,
                         "status_code": response.status_code,
                     })
                 except Exception as exc:
                     errors.append(f"collection:{category}:{exc}")
+                await asyncio.sleep(request_delay)
 
             product_slugs: list[str] = []
             for page in pages:
@@ -69,6 +78,7 @@ class JoinFleekConnector(Connector):
                         })
                     except Exception as exc:
                         errors.append(f"product:{slug}:{exc}")
+                    await asyncio.sleep(request_delay)
 
         ok = bool(pages) and not errors
         return ConnectorResult(

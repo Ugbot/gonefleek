@@ -12,6 +12,14 @@ class ResourceKind(StrEnum):
     PARTICIPANT = "participant"
     LOT = "lot"
     BID = "bid"
+    PRICE_OBSERVATION = "price-observation"
+    OFFER = "offer"
+    PURCHASE = "purchase"
+    CONSIGNMENT = "consignment"
+    CONSIGNMENT_FILL = "consignment-fill"
+    SELLER_POLICY = "seller-policy"
+    DISCOUNT_TIER = "discount-tier"
+    SEMANTIC_TAG = "semantic-tag"
 
 
 def resource_iri(kind: ResourceKind, entity_id: int) -> URIRef:
