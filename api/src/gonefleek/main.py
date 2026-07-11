@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from gonefleek.api.data_routes import router as data_router
+from gonefleek.api.analytics_routes import router as analytics_router
 from gonefleek.api.offer_routes import router as offer_router
 from gonefleek.api.pricing_routes import router as pricing_router
 from gonefleek.api.routes import router as api_router
@@ -42,6 +43,7 @@ app.include_router(api_router)
 app.include_router(data_router)
 app.include_router(pricing_router)
 app.include_router(offer_router)
+app.include_router(analytics_router)
 
 dashboard_dist = Path(__file__).parents[3] / "seller-dashboard" / "dist"
 if dashboard_dist.exists():
@@ -59,6 +61,9 @@ async def demo_page() -> str:
 
 @app.get("/seller", response_class=FileResponse)
 @app.get("/seller/{path:path}", response_class=FileResponse)
+@app.get("/market", response_class=FileResponse)
+@app.get("/demo", response_class=FileResponse)
+@app.get("/showcase", response_class=FileResponse)
 async def seller_dashboard(path: str = "") -> FileResponse:
     if not dashboard_dist.exists():
         raise RuntimeError("seller dashboard has not been built")

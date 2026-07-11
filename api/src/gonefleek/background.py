@@ -11,6 +11,7 @@ from gonefleek.data.importer import DataImporter
 from gonefleek.models.entities import InventoryOffer, OfferStatus
 from gonefleek.ontology import ontology_sync
 from gonefleek.services.market_maker import MarketMakerService
+from gonefleek.services.market_analytics import MarketAnalyticsService
 from gonefleek.services.offer_market import OfferMarketService
 from gonefleek.services.offer_pricing import offer_pricing
 from gonefleek.services.price_discovery import price_discovery
@@ -99,6 +100,19 @@ async def run_offer_engine(stop_event: asyncio.Event) -> None:
             continue
 
 
+async def run_market_metrics(stop_event: asyncio.Event) -> None:
+    while not stop_event.is_set():
+        try:
+            async with SessionLocal() as session:
+                await MarketAnalyticsService(session).snapshot()
+        except Exception:
+            logger.exception("Market analytics snapshot failed")
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=5.0)
+        except TimeoutError:
+            continue
+
+
 async def startup() -> BackgroundRuntime:
     await init_db()
     init_cyredis()
@@ -110,5 +124,11 @@ async def startup() -> BackgroundRuntime:
         run_auction_engine(stop_event), name="auction-engine"
     )
     offer_task = asyncio.create_task(run_offer_engine(stop_event), name="offer-engine")
+    metrics_task = asyncio.create_task(
+        run_market_metrics(stop_event), name="market-metrics"
+    )
     await ontology_sync.start()
-    return BackgroundRuntime(stop_event=stop_event, tasks=[auction_task, offer_task])
+    return BackgroundRuntime(
+        stop_event=stop_event,
+        tasks=[auction_task, offer_task, metrics_task],
+    )

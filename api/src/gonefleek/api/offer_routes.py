@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from gonefleek.database import get_session
 from gonefleek.models.entities import OfferStatus
 from gonefleek.schemas import (
+    BundleCreate,
+    BundleRead,
     ConsignmentOrderRead,
     FillOrKillCreate,
     InventoryOfferCreate,
@@ -45,6 +47,39 @@ async def get_offer(
     if offer is None:
         raise HTTPException(status_code=404, detail="offer not found")
     return offer
+
+
+@router.post("/offers/bundles", response_model=BundleRead, status_code=201)
+async def create_bundle(
+    data: BundleCreate,
+    service: OfferMarketService = Depends(get_offer_market),
+) -> BundleRead:
+    try:
+        return await service.create_bundle(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/offers/{offer_id}/bundle", response_model=BundleRead)
+async def get_bundle(
+    offer_id: int,
+    service: OfferMarketService = Depends(get_offer_market),
+) -> BundleRead:
+    bundle = await service.get_bundle(offer_id)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail="bundle not found")
+    return bundle
+
+
+@router.post("/offers/{offer_id}/bundle/release", response_model=BundleRead)
+async def release_bundle(
+    offer_id: int,
+    service: OfferMarketService = Depends(get_offer_market),
+) -> BundleRead:
+    try:
+        return await service.release_bundle(offer_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/offers", response_model=InventoryOfferRead, status_code=201)
@@ -146,3 +181,14 @@ async def get_consignment_order(
     if order is None:
         raise HTTPException(status_code=404, detail="consignment order not found")
     return order
+
+
+@router.get(
+    "/consignment-orders",
+    response_model=list[ConsignmentOrderRead],
+)
+async def list_consignment_orders(
+    supplier_id: int = Query(..., gt=0),
+    service: OfferMarketService = Depends(get_offer_market),
+) -> list[ConsignmentOrderRead]:
+    return await service.list_supplier_orders(supplier_id)

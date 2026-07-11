@@ -74,6 +74,12 @@ class MatchPreset(str, enum.Enum):
     CLOSEST_MATCH = "closest_match"
 
 
+class BundleStatus(str, enum.Enum):
+    ACTIVE = "active"
+    RELEASED = "released"
+    SOLD = "sold"
+
+
 class Participant(Base):
     __tablename__ = "participants"
 
@@ -429,3 +435,85 @@ class OfferSemanticTag(Base):
     confidence: Mapped[float] = mapped_column(Float, nullable=False)
 
     offer: Mapped[InventoryOffer] = relationship(back_populates="tags")
+
+
+class OfferBundle(Base):
+    __tablename__ = "offer_bundles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bundle_offer_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_offers.id"), unique=True, nullable=False
+    )
+    supplier_id: Mapped[int] = mapped_column(
+        ForeignKey("participants.id"), nullable=False
+    )
+    discount_percent: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[BundleStatus] = mapped_column(
+        Enum(BundleStatus), default=BundleStatus.ACTIVE
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    components: Mapped[list["BundleComponent"]] = relationship(
+        back_populates="bundle", cascade="all, delete-orphan"
+    )
+
+
+class BundleComponent(Base):
+    __tablename__ = "bundle_components"
+    __table_args__ = (
+        UniqueConstraint("bundle_id", "source_offer_id", name="uq_bundle_source_offer"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bundle_id: Mapped[int] = mapped_column(
+        ForeignKey("offer_bundles.id"), nullable=False
+    )
+    source_offer_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_offers.id"), nullable=False
+    )
+    reserved_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_version: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    bundle: Mapped[OfferBundle] = relationship(back_populates="components")
+
+
+class DemoRun(Base):
+    __tablename__ = "demo_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    phase: Mapped[str] = mapped_column(String(80), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class MarketMetricPoint(Base):
+    __tablename__ = "market_metric_points"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    demo_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("demo_runs.id"), nullable=True
+    )
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    active_supply: Mapped[int] = mapped_column(Integer, nullable=False)
+    reserved_units: Mapped[int] = mapped_column(Integer, nullable=False)
+    sold_units: Mapped[int] = mapped_column(Integer, nullable=False)
+    gross_market_value: Mapped[float] = mapped_column(Float, nullable=False)
+    protected_floor_value: Mapped[float] = mapped_column(Float, nullable=False)
+    realized_revenue: Mapped[float] = mapped_column(Float, nullable=False)
+    clearing_unit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    filled_consignments: Mapped[int] = mapped_column(Integer, nullable=False)
+    killed_consignments: Mapped[int] = mapped_column(Integer, nullable=False)
+    simulator_side: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    strategy: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

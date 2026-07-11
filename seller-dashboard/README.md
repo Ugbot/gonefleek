@@ -23,6 +23,10 @@ npm run build
 
 FastAPI serves the build at `http://127.0.0.1:8000/seller`.
 
+- `/seller/bundles/new` reserves stock from multiple listings into one bundle.
+- `/market` shows live order-book and market analytics.
+- `/demo` runs the deterministic judge-facing market story.
+
 ## Vite development notes
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

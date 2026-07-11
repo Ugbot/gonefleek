@@ -10,6 +10,9 @@ dependencies = [
 
 [project.scripts]
 gonefleek-simulate = "gonefleek_bidding.cli:main"
+gonefleek-simulate-supply = "gonefleek_bidding.dual_cli:supply_main"
+gonefleek-simulate-demand = "gonefleek_bidding.dual_cli:demand_main"
+gonefleek-simulate-market = "gonefleek_bidding.dual_cli:market_main"
 
 [build-system]
 requires = ["hatchling"]

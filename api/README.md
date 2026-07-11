@@ -183,3 +183,11 @@ Fill-or-kill orders combine multiple offers atomically. Exact quantity and
 target+tolerance are hard limits; buyer presets weight price, local
 `all-MiniLM-L6-v2` vector similarity, and QLever-backed semantic tags. Retries
 with the same buyer/idempotency key return the original terminal result.
+
+Seller bundles reserve exact quantities from multiple source offers and publish
+one atomic composite listing. Source availability excludes reservations;
+release restores availability, while a sale consumes every component.
+
+Market analytics are available under `/api/v1/market/analytics/*`, including
+order-book depth, time series, semantic-map points, and category-flow edges.
+`POST /api/v1/demo/run` starts a deterministic non-destructive hackathon story.

@@ -8,6 +8,8 @@ from gonefleek.database import Base
 from gonefleek.ontology.client import QLeverClient
 from gonefleek.ontology.sync import OntologySyncService
 from gonefleek.schemas import (
+    BundleComponentInput,
+    BundleCreate,
     FillOrKillCreate,
     InventoryOfferCreate,
     MatchPreset,
@@ -49,7 +51,7 @@ async def test_offers_and_consignments_project_to_qlever(tmp_path: Path) -> None
             )
         )
         offers = OfferMarketService(session)
-        await offers.create_offer(
+        first = await offers.create_offer(
             InventoryOfferCreate(
                 supplier_id=supplier.id,
                 title="Graph Denim",
@@ -60,6 +62,29 @@ async def test_offers_and_consignments_project_to_qlever(tmp_path: Path) -> None
                 decay_percent=0,
                 decay_interval_seconds=60,
                 semantic_tags=["denim"],
+            )
+        )
+        second = await offers.create_offer(
+            InventoryOfferCreate(
+                supplier_id=supplier.id,
+                title="Graph Tees",
+                category="tees",
+                quantity=10,
+                base_unit_price=6,
+                floor_unit_price=4,
+                decay_percent=0,
+                decay_interval_seconds=60,
+                semantic_tags=["tees"],
+            )
+        )
+        await offers.create_bundle(
+            BundleCreate(
+                supplier_id=supplier.id,
+                title="Graph Bundle",
+                components=[
+                    BundleComponentInput(offer_id=first.id, quantity=2),
+                    BundleComponentInput(offer_id=second.id, quantity=2),
+                ],
             )
         )
         order = await offers.fill_or_kill(
@@ -94,6 +119,8 @@ async def test_offers_and_consignments_project_to_qlever(tmp_path: Path) -> None
                 ?offer a gf:InventoryOffer .
                 ?order a gf:ConsignmentOrder .
                 ?fill a gf:ConsignmentFill ; gf:partOfConsignment ?order .
+                ?bundle a gf:CompositeOffer .
+                ?component a gf:BundleComponent ; gf:partOfBundle ?bundle .
               }
             }
             """

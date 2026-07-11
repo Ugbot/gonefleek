@@ -50,3 +50,14 @@ The command prints JSON metrics for activations, bid attempts/acceptance,
 sell-through, bid depth, supplier revenue, mean price error versus source ask,
 consignments filled/killed, and mean time to match. Reusing the same seed gives the same supplier personas,
 buyer preferences, and valuation multipliers.
+
+Independent continuous processes:
+
+```bash
+uv run gonefleek-simulate-supply --duration 120 --action-rate 1
+uv run gonefleek-simulate-demand --actors 12 --duration 120 --seed 2026
+uv run gonefleek-simulate-market --actors 12 --duration 120
+```
+
+Supply creates and liquidates inventory; demand submits FOK consignments and
+auction bids. Both use only REST/WebSockets so market charts reflect real flows.

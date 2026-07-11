@@ -2,7 +2,7 @@ import asyncio
 import json
 import random
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from websockets.asyncio.client import connect
@@ -42,10 +42,12 @@ class SupplierActivationBot:
         metrics: SimulationMetrics,
         *,
         duration_minutes: int = 30,
+        poll_interval: float = 1.0,
     ) -> None:
         self._client = client
         self._metrics = metrics
         self._duration_minutes = duration_minutes
+        self._poll_interval = max(0.25, poll_interval)
         self._last_activation: dict[int, float] = {}
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -55,7 +57,7 @@ class SupplierActivationBot:
                 await self._manage_remainders()
             except MarketApiError:
                 pass
-            await _wait(stop, 1.0)
+            await _wait(stop, self._poll_interval)
 
     async def _activate_ready_lots(self) -> None:
         loop_time = asyncio.get_running_loop().time()
@@ -85,12 +87,19 @@ class SupplierActivationBot:
     async def _manage_remainders(self) -> None:
         offers = await self._client.offers(status="active")
         now = datetime.now().timestamp()
+        eligible: list[dict[str, Any]] = []
         for offer in offers:
             created = _parse_datetime(offer.get("created_at"))
             age = now - created.timestamp() if created else 0
             threshold = max(1, int(offer["original_quantity"]) // 4)
-            if int(offer["remaining_quantity"]) <= threshold or age >= 180:
-                await self._client.auction_remainder(int(offer["id"]))
+            has_sold = int(offer["remaining_quantity"]) < int(
+                offer["original_quantity"]
+            )
+            if (has_sold and int(offer["remaining_quantity"]) <= threshold) or age >= 180:
+                eligible.append(offer)
+        if eligible:
+            oldest = min(eligible, key=lambda offer: (offer["created_at"], offer["id"]))
+            await self._client.auction_remainder(int(oldest["id"]))
 
 
 class BuyerBot:
@@ -101,6 +110,7 @@ class BuyerBot:
         *,
         seed: int,
         index: int,
+        poll_interval: float = 1.0,
     ) -> None:
         self._client = client
         self._metrics = metrics
@@ -111,6 +121,7 @@ class BuyerBot:
         self._valuation_multiplier = generator.uniform(0.82, 1.18)
         self._buyer_id: int | None = None
         self._evaluation_lock = asyncio.Lock()
+        self._poll_interval = max(0.25, poll_interval)
         self._poll_count = 0
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -138,14 +149,15 @@ class BuyerBot:
         while not stop.is_set():
             try:
                 lots = await self._client.lots("live")
-                for lot in lots:
-                    await self._evaluate(lot)
+                if lots:
+                    index = (self._poll_count + self._index) % len(lots)
+                    await self._evaluate(lots[index])
                 self._poll_count += 1
-                if self._poll_count % 5 == 1:
+                if self._poll_count % 5 == 0:
                     await self._submit_consignment()
             except MarketApiError:
                 pass
-            await _wait(stop, 1.0)
+            await _wait(stop, self._poll_interval)
 
     async def _listen_market(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
@@ -260,11 +272,13 @@ class MarketSimulation:
         seed: int,
         buyer_count: int,
         auction_duration_minutes: int,
+        poll_interval: float = 1.0,
     ) -> None:
         self._api_url = api_url
         self._seed = seed
         self._buyer_count = buyer_count
         self._auction_duration_minutes = auction_duration_minutes
+        self._poll_interval = max(0.25, poll_interval)
         self.metrics = SimulationMetrics()
 
     async def run(self, duration_seconds: float) -> SimulationMetrics:
@@ -276,6 +290,7 @@ class MarketSimulation:
             supplier_client,
             self.metrics,
             duration_minutes=self._auction_duration_minutes,
+            poll_interval=self._poll_interval,
         )
         try:
             async with asyncio.TaskGroup() as tasks:
@@ -288,6 +303,7 @@ class MarketSimulation:
                         self.metrics,
                         seed=self._seed,
                         index=index,
+                        poll_interval=self._poll_interval,
                     )
                     tasks.create_task(buyer.run(stop))
                 tasks.create_task(self._stop_after(stop, duration_seconds))
@@ -344,6 +360,7 @@ def _parse_datetime(value: Any) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(str(value))
+        parsed = datetime.fromisoformat(str(value))
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
     except ValueError:
         return None

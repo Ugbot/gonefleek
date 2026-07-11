@@ -116,6 +116,9 @@ class MarketApiClient:
             json=payload,
         )
 
+    async def simulation_event(self, payload: dict[str, Any]) -> None:
+        await self._request("POST", "/api/v1/simulation/events", json=payload)
+
     async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         try:
             response = await self._client.request(method, path, **kwargs)

@@ -35,6 +35,16 @@ select:focus,input:focus,textarea:focus,button:focus-visible { outline:3px solid
 .section-head,.detail-title { display:flex; justify-content:space-between; align-items:end; margin-bottom:24px; }
 .section-head h1,.section-head h2 { margin:0; }
 .text-link { color:var(--blue); font-weight:700; }
+.list-actions { display:flex; align-items:center; gap:10px; }
+.button-link { background:var(--blue); color:white; padding:13px 17px; font-weight:700; }
+.secondary-link { background:var(--ink); }
+.capabilities { margin:0 0 64px; border-top:3px solid var(--ink); padding-top:18px; }
+.capabilities > div { display:grid; grid-template-columns:repeat(4,1fr); }
+.capabilities article { padding:18px 18px 18px 0; display:grid; gap:8px; border-right:1px solid #bcc8cf; }
+.capabilities article + article { padding-left:18px; }
+.capabilities span,.reservation-note { font-size:12px; color:#65747d; line-height:1.5; }
+.reservation-note { color:var(--orange)!important; font-family:'IBM Plex Mono'; }
+.empty-state { padding:35px; border:1px dashed #8c98a4; background:#f4f7f9; display:grid; gap:7px; text-align:center; }
 .offer-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
 .offer-card { background:white; border:1px solid #c4ced5; padding:24px; transition:transform .18s,border-color .18s; }
 .offer-card:hover { transform:translateY(-3px); border-color:var(--blue); }
@@ -61,7 +71,57 @@ button.primary { width:100%; background:var(--blue); color:white; border:0; padd
 .tier-list { max-width:650px; }
 .tier-list > div { display:flex; justify-content:space-between; border-top:1px solid #bec9d0; padding:14px 0; }
 .builder-layout { display:grid; grid-template-columns:.8fr 1.2fr; gap:6vw; }
+.listing-builder { margin-top:28px; }
 .builder-layout h1 { font-size:clamp(42px,5vw,72px); }
+.bundle-intro { display:grid; grid-template-columns:1fr 320px; gap:5vw; align-items:end; margin:25px 0 35px; border-bottom:4px solid var(--ink); padding-bottom:30px; }
+.bundle-intro h1 { font-size:clamp(44px,6vw,78px); }
+.bundle-intro label { display:grid; gap:8px; font-weight:700; }
+.bundle-intro small,form small { color:#71808a; font-weight:400; line-height:1.4; }
+.bundle-form { box-shadow:none; border-top:7px solid var(--orange); }
+.bundle-form > section { display:grid; gap:15px; padding-bottom:24px; border-bottom:1px solid #ccd5db; }
+.step { font:600 12px 'IBM Plex Mono'; color:var(--blue); text-transform:uppercase; }
+.component-picker { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.component { display:grid; grid-template-columns:1fr 80px 90px; align-items:center; gap:10px; border:1px solid #c4ced5; padding:14px; }
+.component.selected { border-color:var(--blue); background:#eef3ff; }
+.component div { display:grid; gap:4px; }
+.component span { font-size:11px; color:#687781; }
+.component em { font:11px 'IBM Plex Mono'; font-style:normal; text-align:right; }
+.bundle-totals { display:grid; grid-template-columns:repeat(3,1fr); background:var(--ink); color:white; }
+.bundle-totals span { padding:18px; display:grid; gap:7px; border-right:1px solid #ffffff2e; }
+.bundle-totals small { color:#b9c5cd; }
+.bundle-totals b { font:24px 'Archivo Black'; }
+.market-center { max-width:1600px; }
+.market-hero { display:grid; grid-template-columns:1fr 360px; gap:30px; align-items:end; border-bottom:4px solid var(--ink); padding-bottom:25px; }
+.market-hero h1 { margin-bottom:0; }
+.process-panel { background:var(--ink); color:white; padding:22px; display:grid; gap:12px; font:12px 'IBM Plex Mono'; }
+.process-panel div { display:grid; grid-template-columns:12px 1fr auto; gap:8px; }
+.process-panel i { width:8px; height:8px; border-radius:50%; margin-top:3px; }
+.supply-dot { background:var(--orange); }.demand-dot { background:#19a866; }
+.market-kpis { display:grid; grid-template-columns:repeat(4,1fr); margin:25px 0; border:1px solid #bdc8cf; background:white; }
+.market-kpis article { padding:18px; display:grid; gap:5px; border-right:1px solid #d2dbe0; }
+.market-kpis small { font:10px 'IBM Plex Mono'; text-transform:uppercase; color:#70808a; }
+.market-kpis b { font:26px 'Archivo Black'; }
+.chart-primary,.chart-grid article { background:white; border:1px solid #c4ced5; padding:20px; }
+.chart-heading { display:flex; justify-content:space-between; align-items:end; }
+.chart-heading h2,.chart-grid h2 { margin:4px 0 12px; font-size:22px; }
+.chart-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; margin-top:16px; }
+.showcase { max-width:1500px; }
+.showcase-hero { border-bottom:5px solid var(--ink); padding-bottom:35px; display:grid; grid-template-columns:1.2fr .8fr; align-items:end; }
+.showcase-hero .eyebrow { grid-column:1/-1; }
+.showcase-hero h1 { margin-bottom:0; }
+.showcase-hero .lede { padding-bottom:8px; }
+.showcase-grid { display:grid; grid-template-columns:repeat(4,1fr); border-left:1px solid #bcc7ce; margin-top:35px; }
+.showcase-card { min-height:250px; padding:24px; border-right:1px solid #bcc7ce; border-bottom:1px solid #bcc7ce; background:white; display:flex; flex-direction:column; transition:transform .15s,background .15s; }
+.showcase-card:nth-child(-n+4) { border-top:1px solid #bcc7ce; }
+.showcase-card:hover { transform:translateY(-4px); background:#f5f8ff; }
+.showcase-card h2 { font-size:24px; margin:34px 0 10px; }
+.showcase-card p { color:#66757e; line-height:1.5; font-size:13px; }
+.showcase-card > b { margin-top:auto; color:var(--blue); }
+.showcase-card.featured { background:var(--blue); color:white; }
+.showcase-card.featured p,.showcase-card.featured > b { color:white; }
+.showcase-footer { display:flex; gap:25px; padding:24px 0; font:11px 'IBM Plex Mono'; text-transform:uppercase; }
+.showcase-footer span { display:flex; align-items:center; gap:7px; }
+.showcase-footer i { width:7px; height:7px; border-radius:50%; background:#19a866; }
 form { background:white; border-top:7px solid var(--blue); padding:30px; display:grid; gap:19px; box-shadow:12px 12px 0 #ccd6dc; }
 form label { display:grid; gap:7px; font-size:13px; font-weight:700; }
 textarea { min-height:90px; resize:vertical; }
@@ -83,5 +143,5 @@ legend { font-weight:700; font-size:13px; margin-bottom:8px; }
 .score-bars i { height:7px; background:#d9e1e6; }
 .score-bars i b { display:block; height:100%; background:var(--blue); }
 .score-bars em { font-style:normal; text-align:right; }
-@media(max-width:800px){header{gap:1rem;padding:0 18px}nav{gap:12px;font-size:11px}.live-pill{display:none}main{padding:35px 18px}.hero-strip,.builder-layout{grid-template-columns:1fr;gap:30px}.ledger,.offer-grid{grid-template-columns:1fr}.ledger article{border-bottom:1px solid #ffffff2c}.form-row,.preset-grid{grid-template-columns:1fr}.detail-title{display:grid;gap:20px}.fills article{grid-template-columns:1fr}}
+@media(max-width:800px){header{gap:1rem;padding:0 18px}nav{gap:12px;font-size:11px}.live-pill{display:none}main{padding:35px 18px}.hero-strip,.builder-layout,.bundle-intro,.market-hero,.showcase-hero{grid-template-columns:1fr;gap:30px}.ledger,.offer-grid,.chart-grid{grid-template-columns:1fr}.capabilities>div,.market-kpis,.showcase-grid{grid-template-columns:repeat(2,1fr)}.component-picker{grid-template-columns:1fr}.ledger article{border-bottom:1px solid #ffffff2c}.form-row,.preset-grid{grid-template-columns:1fr}.detail-title{display:grid;gap:20px}.fills article{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}

@@ -1,20 +1,96 @@
 # GoneFleek
 
-Hackathon monorepo for a realtime vintage wholesale market maker.
+Hackathon monorepo for a **realtime vintage wholesale market maker** — suppliers
+liquidate inventory, buyers bid in English and Dutch auctions, and scraped
+joinfleek.com listings feed a growing product corpus.
 
 **Requires Python 3.14** and [agentkit](../imperial_hack/libs/agentkit) as a path dependency.
+
+No Fleek API integration — everything runs on **synthetic data**, **scraped
+public pages**, and locally simulated trading.
+
+## What it does
+
+GoneFleek models a B2B vintage wholesale exchange end to end:
+
+1. **Ingest inventory** — scrape joinfleek.com collection/product pages, or seed
+   synthetic suppliers and lots. Scraped listings land as JSON in `api/data/scraped/`
+   and import into SQLite as draft lots with price observations.
+2. **Price and stage** — the market API derives ask/reserve/floor from category
+   cohorts, grade, country, quantity, and historical auction outcomes. Suppliers
+   can also list fixed-price offers with decay and volume tiers (seller dashboard).
+3. **Run auctions** — English (ascending) and Dutch (descending) auctions with
+   WebSocket market feeds, instant-buy, and a background auction engine.
+4. **Simulate demand** — bidding-tools agents activate draft lots, place bids,
+   and assemble multi-supplier consignments via the public REST/WebSocket API.
+5. **Project knowledge** — an RDF graph in QLever mirrors participants, lots,
+   bids, categories, and price evidence for analytics and cohort pricing.
+
+SQLite is the source of truth. CyRedis (or an in-memory fallback) caches hot
+reads. QLever is a recoverable read model, not on the critical bid path.
+
+## Technology
+
+| Layer | Stack | Role |
+|-------|-------|------|
+| **Monorepo** | [uv](https://docs.astral.sh/uv/) workspace | Single lockfile; `api`, `scraping-tools`, `bidding-tools` packages |
+| **Market API** | FastAPI, Uvicorn, SQLAlchemy, aiosqlite | REST + WebSocket backend on `:8000` |
+| **Orchestration** | [agentkit](../imperial_hack/libs/agentkit), DBOS | Durable workflows for scraping; shared connector/ingestion patterns |
+| **Scraper app** | FastAPI + FastMCP (`mcp` SDK) | Standalone control API and Cursor MCP on `:8010` |
+| **Scraping** | httpx, BeautifulSoup, `__NEXT_DATA__` JSON | Public joinfleek.com pages only; rate-limited crawl |
+| **Caching** | agentkit CyRedis | Read-through cache for lots, bids, feeds; memory fallback in dev |
+| **Ontology** | RDF/OWL + SKOS (`gonefleek.ttl`), rdflib, [QLever](https://github.com/ad-freiburg/qlever) | SPARQL graph at `127.0.0.1:7019`; background sync from SQLite |
+| **Pricing / offers** | NumPy, sentence-transformers | Cohort quotes, semantic offer matching, consignment assembly |
+| **Simulation** | Python asyncio bots | Deterministic buyer/supplier agents over REST + WebSockets |
+| **Seller UI** | TypeScript (seller-dashboard) | Fixed-price offer management at `/seller` |
+| **Data generation** | Faker | Synthetic suppliers, buyers, and lots for demos |
 
 ```
 gonefleek/
 ├── api/              # FastAPI market maker service + CyRedis cache
 ├── bidding-tools/    # Bidding bots, simulators, and CLI helpers
 ├── scraping-tools/   # Standalone scraper app (REST + MCP on :8010)
+├── seller-dashboard/ # Seller liquidation / offers UI
 ├── ontology/         # Internal RDF/OWL + SKOS market vocabulary
 ├── docker-compose.yml # Local QLever graph service
 └── data/             # (lives under api/data for scraped + synthetic inputs)
 ```
 
-No Fleek API integration — everything runs on synthetic and scraped data.
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph ingest [Ingest]
+        Scraper[scraping-tools :8010]
+        JSON[api/data/scraped/*.json]
+        Scraper --> JSON
+    end
+
+    subgraph core [Market core :8000]
+        API[FastAPI + SQLite]
+        Cache[CyRedis cache]
+        MM[Market maker + auctions]
+        API --> Cache
+        API --> MM
+    end
+
+    subgraph clients [Clients]
+        UI[Demo UI / seller dashboard]
+        Bots[bidding-tools agents]
+        Cursor[Cursor MCP]
+    end
+
+    subgraph graph [Knowledge]
+        QLever[QLever SPARQL :7019]
+    end
+
+    JSON --> API
+    Scraper -->|REST import| API
+    Cursor -->|MCP| Scraper
+    UI --> API
+    Bots --> API
+    API -->|background RDF sync| QLever
+```
 
 ## Quick start
 
@@ -61,15 +137,21 @@ See `api/README.md` for configuration and integration-test details.
 
 ## Packages
 
-| Folder | Purpose |
-|--------|---------|
-| `api/` | FastAPI backend, WebSocket feeds, market maker, CyRedis cache |
-| `bidding-tools/` | Tools that connect to the API for automated/simulated bidding |
-| `scraping-tools/` | Standalone scraper app (REST + MCP on :8010) for joinfleek.com |
+| Folder | Purpose | Key tech |
+|--------|---------|----------|
+| `api/` | FastAPI backend, WebSocket feeds, market maker, CyRedis cache, QLever sync | FastAPI, SQLAlchemy, agentkit, rdflib |
+| `scraping-tools/` | Standalone scraper (REST + MCP on :8010) for joinfleek.com | agentkit HTN workflow, FastMCP, httpx |
+| `bidding-tools/` | Simulated buyers/suppliers over the public API | asyncio, WebSockets |
+| `seller-dashboard/` | Seller offers and liquidation UI | TypeScript, served at `/seller` |
+| `ontology/` | RDF vocabulary and QLever index config | OWL, SKOS, QLeverfile |
 
 ## Scrape joinfleek.com
 
-**Standalone scraper app** (recommended):
+The scraper is a **standalone FastAPI app** with an embedded **MCP server** so
+Cursor (or scripts) can start jobs, absorb more categories, and trigger imports
+without shell access.
+
+**Default crawl speed:** one HTTP request every **15 seconds** (`request_delay_seconds`).
 
 ```bash
 cd scraping-tools
@@ -124,6 +206,18 @@ fixed-price offers with protected floors and volume tiers. Buyers can assemble
 atomic multi-supplier consignments by natural-language/vector similarity,
 semantic tags, exact quantity, and target all-in total. Remaining stock can be
 sent to the existing English/Dutch auction market.
+
+For the hackathon story, open `http://127.0.0.1:8000/demo` and click **Run
+market story**. The dashboard renders the live order book, supply/sell-through,
+floor recovery, semantic goods map, and category flows from actual simulated
+transactions.
+
+Run the two sides independently:
+
+```bash
+uv run --package gonefleek-bidding-tools gonefleek-simulate-supply --duration 120
+uv run --package gonefleek-bidding-tools gonefleek-simulate-demand --actors 12 --duration 120
+```
 
 ## CyRedis cache
 

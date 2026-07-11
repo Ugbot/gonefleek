@@ -4,12 +4,14 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from urllib.parse import quote
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from gonefleek.models.entities import (
     AuctionType,
+    BundleComponent,
+    BundleStatus,
     ConsignmentFill,
     ConsignmentOrder,
     ConsignmentStatus,
@@ -19,6 +21,7 @@ from gonefleek.models.entities import (
     LotStatus,
     MatchPreset,
     OfferPurchase,
+    OfferBundle,
     OfferSemanticTag,
     OfferStatus,
     Participant,
@@ -33,6 +36,9 @@ from gonefleek.schemas import (
     ConsignmentFillRead,
     ConsignmentOrderRead,
     FillOrKillCreate,
+    BundleCreate,
+    BundleRead,
+    BundleComponentRead,
     InventoryOfferCreate,
     InventoryOfferRead,
     InventoryOfferUpdate,
@@ -98,15 +104,44 @@ class OfferMarketService:
         if status is not None:
             query = query.where(InventoryOffer.status == status)
         offers = list((await self.session.execute(query)).scalars().all())
-        return [self._offer_read(offer) for offer in offers]
+        reserved = await self._reservation_map([offer.id for offer in offers])
+        bundle_ids = await self._bundle_offer_ids([offer.id for offer in offers])
+        return [
+            self._offer_read(
+                offer,
+                reserved=reserved.get(offer.id, 0),
+                is_bundle=offer.id in bundle_ids,
+            )
+            for offer in offers
+        ]
 
     async def get_offer(self, offer_id: int) -> InventoryOfferRead | None:
         offer = await self._load_offer(offer_id)
-        return self._offer_read(offer) if offer else None
+        if offer is None:
+            return None
+        reserved = await self._reservation_map([offer_id])
+        return self._offer_read(
+            offer,
+            reserved=reserved.get(offer_id, 0),
+            is_bundle=bool(await self._bundle_offer_ids([offer_id])),
+        )
 
     async def get_order(self, order_id: int) -> ConsignmentOrderRead | None:
         order = await self.session.get(ConsignmentOrder, order_id)
         return await self._order_read(order) if order else None
+
+    async def list_supplier_orders(
+        self, supplier_id: int
+    ) -> list[ConsignmentOrderRead]:
+        result = await self.session.execute(
+            select(ConsignmentOrder)
+            .join(ConsignmentFill, ConsignmentFill.order_id == ConsignmentOrder.id)
+            .join(InventoryOffer, InventoryOffer.id == ConsignmentFill.offer_id)
+            .where(InventoryOffer.supplier_id == supplier_id)
+            .distinct()
+            .order_by(ConsignmentOrder.id.desc())
+        )
+        return [await self._order_read(order) for order in result.scalars().all()]
 
     async def create_offer(self, data: InventoryOfferCreate) -> InventoryOfferRead:
         supplier = await self.session.get(Participant, data.supplier_id)
@@ -144,6 +179,183 @@ class OfferMarketService:
             "offer_created", offer.id, {"supplier_id": offer.supplier_id}
         )
         return self._offer_read(offer)
+
+    async def create_bundle(self, data: BundleCreate) -> BundleRead:
+        component_map: dict[int, int] = {}
+        for component in data.components:
+            component_map[component.offer_id] = (
+                component_map.get(component.offer_id, 0) + component.quantity
+            )
+        source_ids = sorted(component_map)
+        result = await self.session.execute(
+            select(InventoryOffer)
+            .options(selectinload(InventoryOffer.tiers))
+            .where(InventoryOffer.id.in_(source_ids))
+            .order_by(InventoryOffer.id)
+            .with_for_update()
+        )
+        sources = list(result.scalars().all())
+        if len(sources) != len(source_ids):
+            raise ValueError("one or more source offers do not exist")
+        reserved = await self._reservation_map(source_ids)
+        base_total = Decimal("0")
+        floor_total = Decimal("0")
+        total_quantity = 0
+        for source in sources:
+            quantity = component_map[source.id]
+            if source.supplier_id != data.supplier_id:
+                raise ValueError("all bundle components must belong to one seller")
+            if source.status != OfferStatus.ACTIVE:
+                raise ValueError("bundle components must be active")
+            if source.remaining_quantity - reserved.get(source.id, 0) < quantity:
+                raise ValueError(
+                    f"insufficient available inventory for offer {source.id}"
+                )
+            price = offer_pricing.quote(source, quantity, source.tiers)
+            base_total += price.total_price
+            floor_total += Decimal(str(source.floor_unit_price)) * quantity
+            total_quantity += quantity
+        discounted = base_total * (Decimal("1") - Decimal(str(data.discount_percent)))
+        bundle_total = max(floor_total, discounted)
+        bundle_offer = InventoryOffer(
+            supplier_id=data.supplier_id,
+            title=data.title,
+            description=data.description,
+            category="bundle",
+            grade="mixed",
+            original_quantity=total_quantity,
+            remaining_quantity=total_quantity,
+            base_unit_price=float(bundle_total / total_quantity),
+            floor_unit_price=float(floor_total / total_quantity),
+            decay_percent=data.decay_percent,
+            decay_interval_seconds=data.decay_interval_seconds,
+            decay_started_at=datetime.now(timezone.utc),
+            status=OfferStatus.ACTIVE,
+            tiers=[],
+            tags=[],
+        )
+        self.session.add(bundle_offer)
+        await self.session.flush()
+        self._replace_tags(
+            bundle_offer,
+            [*data.semantic_tags, *(source.category for source in sources), "bundle"],
+        )
+        bundle = OfferBundle(
+            bundle_offer_id=bundle_offer.id,
+            supplier_id=data.supplier_id,
+            discount_percent=data.discount_percent,
+            status=BundleStatus.ACTIVE,
+            components=[],
+        )
+        self.session.add(bundle)
+        await self.session.flush()
+        for source in sources:
+            source.version += 1
+            bundle.components.append(
+                BundleComponent(
+                    source_offer_id=source.id,
+                    reserved_quantity=component_map[source.id],
+                    source_version=source.version,
+                )
+            )
+        await self.session.commit()
+        loaded = await self.get_bundle(bundle_offer.id)
+        assert loaded is not None
+        await self._publish(
+            "bundle_created",
+            bundle_offer.id,
+            {"bundle_id": bundle.id, "components": len(sources)},
+        )
+        return loaded
+
+    async def get_bundle(self, offer_id: int) -> BundleRead | None:
+        result = await self.session.execute(
+            select(OfferBundle)
+            .options(selectinload(OfferBundle.components))
+            .where(OfferBundle.bundle_offer_id == offer_id)
+        )
+        bundle = result.scalar_one_or_none()
+        if bundle is None:
+            return None
+        offer = await self._load_offer(offer_id)
+        if offer is None:
+            return None
+        source_ids = [component.source_offer_id for component in bundle.components]
+        source_result = await self.session.execute(
+            select(InventoryOffer)
+            .options(selectinload(InventoryOffer.tiers))
+            .where(InventoryOffer.id.in_(source_ids))
+        )
+        sources = {item.id: item for item in source_result.scalars().all()}
+        reservations = await self._reservation_map(source_ids)
+        components: list[BundleComponentRead] = []
+        for component in bundle.components:
+            source = sources[component.source_offer_id]
+            price = offer_pricing.quote(
+                source, component.reserved_quantity, source.tiers
+            )
+            components.append(
+                BundleComponentRead(
+                    offer_id=source.id,
+                    title=source.title,
+                    reserved_quantity=component.reserved_quantity,
+                    available_quantity=max(
+                        0, source.remaining_quantity - reservations.get(source.id, 0)
+                    ),
+                    unit_price=float(price.effective_unit_price),
+                    floor_unit_price=source.floor_unit_price,
+                )
+            )
+        return BundleRead(
+            id=bundle.id,
+            bundle_offer_id=offer.id,
+            supplier_id=bundle.supplier_id,
+            title=offer.title,
+            status=bundle.status.value,
+            discount_percent=bundle.discount_percent,
+            total_quantity=offer.original_quantity,
+            base_total=offer.base_unit_price * offer.original_quantity,
+            floor_total=offer.floor_unit_price * offer.original_quantity,
+            components=components,
+        )
+
+    async def release_bundle(self, offer_id: int) -> BundleRead:
+        result = await self.session.execute(
+            select(OfferBundle)
+            .options(selectinload(OfferBundle.components))
+            .where(OfferBundle.bundle_offer_id == offer_id)
+            .with_for_update()
+        )
+        bundle = result.scalar_one_or_none()
+        if bundle is None:
+            raise ValueError("bundle not found")
+        if bundle.status == BundleStatus.RELEASED:
+            loaded = await self.get_bundle(offer_id)
+            assert loaded is not None
+            return loaded
+        if bundle.status != BundleStatus.ACTIVE:
+            raise ValueError("terminal bundle cannot be released")
+        source_ids = sorted(
+            component.source_offer_id for component in bundle.components
+        )
+        sources = await self.session.execute(
+            select(InventoryOffer)
+            .where(InventoryOffer.id.in_(source_ids))
+            .order_by(InventoryOffer.id)
+            .with_for_update()
+        )
+        for source in sources.scalars().all():
+            source.version += 1
+        offer = await self.session.get(InventoryOffer, offer_id)
+        assert offer is not None
+        offer.status = OfferStatus.PAUSED
+        bundle.status = BundleStatus.RELEASED
+        bundle.version += 1
+        await self.session.commit()
+        await self._publish("bundle_released", offer_id, {"bundle_id": bundle.id})
+        loaded = await self.get_bundle(offer_id)
+        assert loaded is not None
+        return loaded
 
     async def update_offer(
         self, offer_id: int, data: InventoryOfferUpdate
@@ -227,6 +439,8 @@ class OfferMarketService:
         )
         target_unit = max_total / data.quantity
         embeddings = await self._embedding_map([offer.id for offer in offers])
+        reservations = await self._reservation_map([offer.id for offer in offers])
+        bundle_offer_ids = await self._bundle_offer_ids([offer.id for offer in offers])
         choices: list[list[_Allocation]] = []
         for offer in offers:
             embedding = embeddings.get(offer.id)
@@ -243,7 +457,15 @@ class OfferMarketService:
                 else 0.0
             )
             offer_choices: list[_Allocation] = []
-            for quantity in range(1, min(offer.remaining_quantity, data.quantity) + 1):
+            available = max(0, offer.remaining_quantity - reservations.get(offer.id, 0))
+            quantities = (
+                [available]
+                if offer.id in bundle_offer_ids and available <= data.quantity
+                else range(1, min(available, data.quantity) + 1)
+            )
+            for quantity in quantities:
+                if quantity <= 0:
+                    continue
                 price = offer_pricing.quote(offer, quantity, offer.tiers)
                 price_score = max(
                     0.0,
@@ -292,6 +514,21 @@ class OfferMarketService:
         offer = await self._load_offer(offer_id, for_update=True)
         if offer is None or offer.status != OfferStatus.ACTIVE:
             raise ValueError("offer is not active")
+        reserved = await self._reservation_map([offer_id])
+        if data.quantity > offer.remaining_quantity - reserved.get(offer_id, 0):
+            raise ValueError("quantity exceeds unreserved inventory")
+        bundle_result = await self.session.execute(
+            select(OfferBundle)
+            .options(selectinload(OfferBundle.components))
+            .where(
+                OfferBundle.bundle_offer_id == offer_id,
+                OfferBundle.status == BundleStatus.ACTIVE,
+            )
+            .with_for_update()
+        )
+        bundle = bundle_result.scalar_one_or_none()
+        if bundle is not None and data.quantity != offer.remaining_quantity:
+            raise ValueError("composite bundles must be purchased in full")
         price = offer_pricing.quote(offer, data.quantity, offer.tiers)
         purchase = OfferPurchase(
             offer_id=offer.id,
@@ -305,6 +542,27 @@ class OfferMarketService:
         offer.version += 1
         if offer.remaining_quantity == 0:
             offer.status = OfferStatus.EXHAUSTED
+        if bundle is not None:
+            source_ids = sorted(
+                component.source_offer_id for component in bundle.components
+            )
+            sources_result = await self.session.execute(
+                select(InventoryOffer)
+                .where(InventoryOffer.id.in_(source_ids))
+                .order_by(InventoryOffer.id)
+                .with_for_update()
+            )
+            sources = {source.id: source for source in sources_result.scalars().all()}
+            for component in bundle.components:
+                source = sources[component.source_offer_id]
+                if source.remaining_quantity < component.reserved_quantity:
+                    raise ValueError("bundle source inventory changed")
+                source.remaining_quantity -= component.reserved_quantity
+                source.version += 1
+                if source.remaining_quantity == 0:
+                    source.status = OfferStatus.EXHAUSTED
+            bundle.status = BundleStatus.SOLD
+            bundle.version += 1
         self.session.add(purchase)
         await self.session.commit()
         await self.session.refresh(purchase)
@@ -326,6 +584,14 @@ class OfferMarketService:
             raise ValueError("offer is not available for remainder auction")
         if offer.remaining_quantity <= 0:
             raise ValueError("offer has no remaining inventory")
+        if await self._bundle_offer_ids([offer.id]):
+            raise ValueError("release a bundle before auctioning source inventory")
+        reserved = await self._reservation_map([offer.id])
+        if reserved.get(offer.id, 0) > 0:
+            raise ValueError("release active bundles before auctioning this inventory")
+        available = offer.remaining_quantity - reserved.get(offer.id, 0)
+        if available <= 0:
+            raise ValueError("all remaining inventory is reserved")
         profile_result = await self.session.execute(
             select(SupplierProfile).where(
                 SupplierProfile.participant_id == offer.supplier_id
@@ -335,7 +601,7 @@ class OfferMarketService:
         auction_type = (
             profile.preferred_auction_type if profile else AuctionType.ENGLISH
         )
-        current = offer_pricing.quote(offer, offer.remaining_quantity, offer.tiers)
+        current = offer_pricing.quote(offer, available, offer.tiers)
         market = MarketMakerService(self.session)
         lot = await market.create_lot(
             LotCreate(
@@ -344,13 +610,11 @@ class OfferMarketService:
                 description=offer.description,
                 category=offer.category,
                 grade=offer.grade,
-                quantity=offer.remaining_quantity,
+                quantity=available,
                 auction_type=auction_type.value,
                 reserve_price=float(current.total_price),
                 ask_price=float(current.total_price),
-                floor_price=float(
-                    Decimal(str(offer.floor_unit_price)) * offer.remaining_quantity
-                )
+                floor_price=float(Decimal(str(offer.floor_unit_price)) * available)
                 if auction_type == AuctionType.DUTCH
                 else 0,
                 country=offer.country,
@@ -551,13 +815,15 @@ class OfferMarketService:
             .with_for_update()
         )
         locked = {offer.id: offer for offer in locked_result.scalars().all()}
+        reservations = await self._reservation_map(offer_ids)
         final_total = Decimal("0")
         for allocation in state.allocations:
             offer = locked.get(allocation.offer_id)
             if (
                 offer is None
                 or offer.status != OfferStatus.ACTIVE
-                or offer.remaining_quantity < allocation.quantity
+                or offer.remaining_quantity - reservations.get(offer.id, 0)
+                < allocation.quantity
             ):
                 await self.session.rollback()
                 return await self._kill(data, "inventory changed during matching")
@@ -615,6 +881,37 @@ class OfferMarketService:
                     weighted_score=allocation.weighted_score,
                 )
             )
+            bundle_result = await self.session.execute(
+                select(OfferBundle)
+                .options(selectinload(OfferBundle.components))
+                .where(
+                    OfferBundle.bundle_offer_id == offer.id,
+                    OfferBundle.status == BundleStatus.ACTIVE,
+                )
+                .with_for_update()
+            )
+            bundle = bundle_result.scalar_one_or_none()
+            if bundle is not None:
+                source_ids = sorted(
+                    component.source_offer_id for component in bundle.components
+                )
+                source_result = await self.session.execute(
+                    select(InventoryOffer)
+                    .where(InventoryOffer.id.in_(source_ids))
+                    .order_by(InventoryOffer.id)
+                    .with_for_update()
+                )
+                sources = {
+                    source.id: source for source in source_result.scalars().all()
+                }
+                for component in bundle.components:
+                    source = sources[component.source_offer_id]
+                    source.remaining_quantity -= component.reserved_quantity
+                    source.version += 1
+                    if source.remaining_quantity == 0:
+                        source.status = OfferStatus.EXHAUSTED
+                bundle.status = BundleStatus.SOLD
+                bundle.version += 1
         await self.session.commit()
         ontology_sync.enqueue(ResourceKind.CONSIGNMENT, order.id)
         for fill in order.fills:
@@ -706,6 +1003,33 @@ class OfferMarketService:
         )
         return list(result.scalars().all())
 
+    async def _reservation_map(self, offer_ids: list[int]) -> dict[int, int]:
+        if not offer_ids:
+            return {}
+        result = await self.session.execute(
+            select(
+                BundleComponent.source_offer_id,
+                func.sum(BundleComponent.reserved_quantity),
+            )
+            .join(OfferBundle, OfferBundle.id == BundleComponent.bundle_id)
+            .where(
+                BundleComponent.source_offer_id.in_(offer_ids),
+                OfferBundle.status == BundleStatus.ACTIVE,
+            )
+            .group_by(BundleComponent.source_offer_id)
+        )
+        return {int(offer_id): int(quantity) for offer_id, quantity in result.all()}
+
+    async def _bundle_offer_ids(self, offer_ids: list[int]) -> set[int]:
+        if not offer_ids:
+            return set()
+        result = await self.session.execute(
+            select(OfferBundle.bundle_offer_id).where(
+                OfferBundle.bundle_offer_id.in_(offer_ids)
+            )
+        )
+        return set(result.scalars().all())
+
     async def _load_offer(
         self, offer_id: int, *, for_update: bool = False
     ) -> InventoryOffer | None:
@@ -745,7 +1069,13 @@ class OfferMarketService:
                 )
             )
 
-    def _offer_read(self, offer: InventoryOffer) -> InventoryOfferRead:
+    def _offer_read(
+        self,
+        offer: InventoryOffer,
+        *,
+        reserved: int = 0,
+        is_bundle: bool = False,
+    ) -> InventoryOfferRead:
         price = offer_pricing.quote(offer, 1, offer.tiers)
         return InventoryOfferRead(
             id=offer.id,
@@ -776,6 +1106,10 @@ class OfferMarketService:
             semantic_tags=[tag.label for tag in offer.tags],
             created_at=offer.created_at,
             updated_at=offer.updated_at,
+            available_quantity=max(0, offer.remaining_quantity - reserved),
+            reserved_quantity=reserved,
+            external_id=offer.external_id,
+            is_bundle=is_bundle,
         )
 
     async def _publish(

@@ -9,6 +9,7 @@ from gonefleek.models.entities import (
     AuctionType,
     Bid,
     BidStatus,
+    BundleComponent,
     DataSource,
     ConsignmentFill,
     ConsignmentOrder,
@@ -19,6 +20,7 @@ from gonefleek.models.entities import (
     ParticipantRole,
     PriceObservation,
     OfferPurchase,
+    OfferBundle,
     OfferSemanticTag,
     SellerPolicy,
     VolumeDiscountTier,
@@ -42,6 +44,8 @@ Entity: TypeAlias = (
     | SellerPolicy
     | VolumeDiscountTier
     | OfferSemanticTag
+    | OfferBundle
+    | BundleComponent
 )
 
 _CATEGORY_MAP: dict[str, URIRef] = {
@@ -110,6 +114,10 @@ class RdfProjector:
             self._seller_policy(entity)
         elif isinstance(entity, VolumeDiscountTier):
             self._discount_tier(entity)
+        elif isinstance(entity, OfferBundle):
+            self._bundle(entity)
+        elif isinstance(entity, BundleComponent):
+            self._bundle_component(entity)
         else:
             self._semantic_tag(entity)
         return "\n".join(self._lines)
@@ -340,6 +348,36 @@ class RdfProjector:
         )
         self._add(subject, SKOS.prefLabel, Literal(tag.label))
         self._decimal(subject, GF.confidence, tag.confidence)
+
+    def _bundle(self, bundle: OfferBundle) -> None:
+        subject = resource_iri(ResourceKind.OFFER_BUNDLE, bundle.id)
+        self._add(subject, RDF.type, GF.CompositeOffer)
+        self._add(
+            subject,
+            GF.bundleOffer,
+            resource_iri(ResourceKind.OFFER, bundle.bundle_offer_id),
+        )
+        self._add(subject, GF.bundleStatus, Literal(bundle.status.value))
+        self._decimal(subject, GF.discountPercent, bundle.discount_percent)
+
+    def _bundle_component(self, component: BundleComponent) -> None:
+        subject = resource_iri(ResourceKind.BUNDLE_COMPONENT, component.id)
+        self._add(subject, RDF.type, GF.BundleComponent)
+        self._add(
+            subject,
+            GF.partOfBundle,
+            resource_iri(ResourceKind.OFFER_BUNDLE, component.bundle_id),
+        )
+        self._add(
+            subject,
+            GF.composedOf,
+            resource_iri(ResourceKind.OFFER, component.source_offer_id),
+        )
+        self._add(
+            subject,
+            GF.quantityReserved,
+            Literal(component.reserved_quantity, datatype=XSD.integer),
+        )
 
     def _category(self, name: str) -> URIRef:
         category_key = " ".join(name.strip().casefold().split())

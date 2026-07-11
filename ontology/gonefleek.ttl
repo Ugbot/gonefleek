@@ -36,6 +36,8 @@ gf:ConsignmentFill a owl:Class ; rdfs:label "Consignment fill"@en .
 gf:SellerPolicy a owl:Class ; rdfs:label "Seller policy"@en .
 gf:VolumeDiscountTier a owl:Class ; rdfs:label "Volume discount tier"@en .
 gf:SemanticTag a owl:Class ; rdfs:subClassOf skos:Concept .
+gf:CompositeOffer a owl:Class ; rdfs:label "Composite offer"@en .
+gf:BundleComponent a owl:Class ; rdfs:label "Bundle component"@en .
 
 gf:suppliedBy a owl:ObjectProperty ;
     rdfs:domain gf:Lot ;
@@ -92,6 +94,9 @@ gf:partOfConsignment a owl:ObjectProperty ; rdfs:range gf:ConsignmentOrder .
 gf:filledFrom a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
 gf:tierFor a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
 gf:tagFor a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
+gf:bundleOffer a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
+gf:partOfBundle a owl:ObjectProperty ; rdfs:range gf:CompositeOffer .
+gf:composedOf a owl:ObjectProperty ; rdfs:range gf:InventoryOffer .
 
 gf:name a owl:DatatypeProperty ;
     rdfs:domain gf:Participant ;
@@ -180,6 +185,8 @@ gf:matchScore a owl:DatatypeProperty ; rdfs:range xsd:decimal .
 gf:queryText a owl:DatatypeProperty ; rdfs:range xsd:string .
 gf:offerStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
 gf:consignmentStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
+gf:bundleStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
+gf:quantityReserved a owl:DatatypeProperty ; rdfs:range xsd:integer .
 
 gf:country a owl:DatatypeProperty ;
     rdfs:domain gf:Lot ;

@@ -8,6 +8,8 @@ from gonefleek.database import Base
 from gonefleek.models.entities import InventoryOffer
 from gonefleek.schemas import (
     DiscountTierInput,
+    BundleCreate,
+    BundleComponentInput,
     FillOrKillCreate,
     InventoryOfferCreate,
     OfferPurchaseCreate,
@@ -81,6 +83,65 @@ async def test_decay_tiers_partial_purchase_and_idempotency(tmp_path: Path) -> N
         assert refreshed is not None
         assert refreshed.remaining_quantity == 10
 
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_bundle_reserves_sources_and_release_restores_availability(
+    tmp_path: Path,
+) -> None:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bundle.db'}")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        market = MarketMakerService(session)
+        supplier = await market.create_participant(
+            ParticipantCreate(
+                name="Bundle Supplier",
+                email="bundle@supplier.synthetic",
+                role=ParticipantRole.SUPPLIER,
+            )
+        )
+        service = OfferMarketService(session)
+        source_ids: list[int] = []
+        for title in ("Denim source", "Tee source"):
+            source = await service.create_offer(
+                InventoryOfferCreate(
+                    supplier_id=supplier.id,
+                    title=title,
+                    category="mixed",
+                    quantity=20,
+                    base_unit_price=10,
+                    floor_unit_price=6,
+                    decay_percent=0,
+                    decay_interval_seconds=60,
+                )
+            )
+            source_ids.append(source.id)
+        bundle = await service.create_bundle(
+            BundleCreate(
+                supplier_id=supplier.id,
+                title="Reseller starter bundle",
+                components=[
+                    BundleComponentInput(offer_id=source_ids[0], quantity=5),
+                    BundleComponentInput(offer_id=source_ids[1], quantity=5),
+                ],
+                discount_percent=0.1,
+                semantic_tags=["starter", "mixed"],
+            )
+        )
+        offers = {offer.id: offer for offer in await service.list_offers()}
+        assert offers[source_ids[0]].reserved_quantity == 5
+        assert offers[source_ids[0]].available_quantity == 15
+        assert offers[bundle.bundle_offer_id].is_bundle is True
+        released = await service.release_bundle(bundle.bundle_offer_id)
+        retry = await service.release_bundle(bundle.bundle_offer_id)
+        assert released.status == "released"
+        assert retry.id == released.id
+        offers = {offer.id: offer for offer in await service.list_offers()}
+        assert offers[source_ids[0]].reserved_quantity == 0
+        assert offers[source_ids[0]].available_quantity == 20
     await engine.dispose()
 
 

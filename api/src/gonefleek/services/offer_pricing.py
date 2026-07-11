@@ -1,4 +1,5 @@
 import hashlib
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -64,6 +65,7 @@ class OfferPricingService:
 class LocalEmbeddingService:
     def __init__(self) -> None:
         self._model: SentenceTransformer | None = None
+        self._lock = threading.Lock()
 
     @property
     def model_name(self) -> str:
@@ -87,14 +89,15 @@ class LocalEmbeddingService:
         return hashlib.sha256(text.encode()).hexdigest()
 
     def encode(self, texts: list[str]) -> np.ndarray:
-        if self._model is None:
-            self._model = SentenceTransformer(MODEL_NAME)
-        vectors = self._model.encode(
-            texts,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
+        with self._lock:
+            if self._model is None:
+                self._model = SentenceTransformer(MODEL_NAME)
+            vectors = self._model.encode(
+                texts,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
         return np.asarray(vectors, dtype=np.float32)
 
     def pack(self, vector: np.ndarray) -> bytes:

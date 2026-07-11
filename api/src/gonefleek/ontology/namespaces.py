@@ -20,6 +20,8 @@ class ResourceKind(StrEnum):
     SELLER_POLICY = "seller-policy"
     DISCOUNT_TIER = "discount-tier"
     SEMANTIC_TAG = "semantic-tag"
+    OFFER_BUNDLE = "offer-bundle"
+    BUNDLE_COMPONENT = "bundle-component"
 
 
 def resource_iri(kind: ResourceKind, entity_id: int) -> URIRef:

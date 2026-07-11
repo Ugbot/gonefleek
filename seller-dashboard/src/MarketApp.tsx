@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { api } from './api'
 import type { Consignment, Offer } from './api'
 import './market.css'
+import { connectMarketStream } from './marketStream'
+
+const BundleBuilder = lazy(() =>
+  import('./MarketViews').then((module) => ({ default: module.BundleBuilder })),
+)
+const MarketCommandCenter = lazy(() =>
+  import('./MarketViews').then((module) => ({ default: module.MarketCommandCenter })),
+)
 
 const queryClient = new QueryClient()
 
@@ -31,10 +39,7 @@ export function LiquidationRunway({ offer }: { offer: Offer }) {
 function Shell() {
   const client = useQueryClient()
   useEffect(() => {
-    const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
-    const socket = new WebSocket(`${protocol}://${location.host}/ws/market`)
-    socket.onmessage = () => client.invalidateQueries({ queryKey: ['offers'] })
-    return () => socket.close()
+    return connectMarketStream(client)
   }, [client])
   return (
     <div className="app-shell">
@@ -43,20 +48,40 @@ function Shell() {
         <nav>
           <NavLink to="/seller">Seller floor</NavLink>
           <NavLink to="/seller/offers">Offers</NavLink>
+          <NavLink to="/market">Market</NavLink>
           <NavLink to="/buyer/consignments/new">Build consignment</NavLink>
         </nav>
         <div className="live-pill"><i /> market live</div>
       </header>
-      <Routes>
+      <Suspense fallback={<main><p className="eyebrow">Loading market view…</p></main>}><Routes>
+        <Route path="/showcase" element={<DemoNavigation />} />
         <Route path="*" element={<SellerDashboard />} />
         <Route path="/seller" element={<SellerDashboard />} />
         <Route path="/seller/offers" element={<OfferList />} />
+        <Route path="/seller/offers/new" element={<CreateOffer />} />
+        <Route path="/seller/bundles/new" element={<BundleBuilder />} />
         <Route path="/seller/offers/:id" element={<OfferDetail />} />
         <Route path="/buyer/consignments/new" element={<ConsignmentBuilder />} />
         <Route path="/buyer/consignments/:id" element={<ConsignmentResult />} />
-      </Routes>
+        <Route path="/market" element={<MarketCommandCenter />} />
+        <Route path="/demo" element={<MarketCommandCenter demo />} />
+      </Routes></Suspense>
     </div>
   )
+}
+
+function DemoNavigation() {
+  const destinations = [
+    { href: '/', label: 'Buyer auction room', copy: 'Place English and Dutch bids in the original realtime market.', kind: 'API · :8000' },
+    { href: '/seller', label: 'Seller supply desk', copy: 'Choose a fake seller and inspect inventory exposure, floors, and decay.', kind: 'Seller' },
+    { href: '/seller/offers/new', label: 'Create a listing', copy: 'Publish stock with unit pricing, a protected floor, semantic tags, and volume breaks.', kind: 'Seller action' },
+    { href: '/seller/bundles/new', label: 'Build a bundle', copy: 'Reserve quantities across listings and publish one atomic composite offer.', kind: 'Seller action' },
+    { href: '/buyer/consignments/new', label: 'Fill a consignment', copy: 'Set exact quantity and target total, then match on price, vectors, and semantics.', kind: 'Buyer action' },
+    { href: '/market', label: 'Market command center', copy: 'Watch the live order book, supply, clearing prices, semantic map, and category flows.', kind: 'Analytics' },
+    { href: '/demo', label: 'Run the market story', copy: 'Start the deterministic judge-facing supply and demand sequence.', kind: 'One-click demo' },
+    { href: '/docs', label: 'API explorer', copy: 'Inspect and invoke the typed REST surface directly.', kind: 'OpenAPI' },
+  ]
+  return <main className="showcase"><section className="showcase-hero"><p className="eyebrow">GoneFleek demo navigator</p><h1>Choose your side<br/>of the market.</h1><p className="lede">Every screen below uses the same inventory, pricing, ontology, and realtime event stream. Start with the story, then jump into any actor or system view.</p></section><section className="showcase-grid">{destinations.map((destination, index) => <a key={destination.href} href={destination.href} className={destination.href === '/demo' ? 'showcase-card featured' : 'showcase-card'}><span className="mono">{String(index + 1).padStart(2, '0')} · {destination.kind}</span><h2>{destination.label}</h2><p>{destination.copy}</p><b>Open →</b></a>)}</section><footer className="showcase-footer"><span>API <i/> online</span><span>QLever <i/> ready</span><span>Scraper MCP <i/> available</span></footer></main>
 }
 
 function useSeller() {
@@ -96,6 +121,7 @@ function SellerDashboard() {
         <article><small>Current recovery</small><b>{money(stats.exposure)}</b><span>if cleared now</span></article>
         <article className="floor-card"><small>Protected floor</small><b>{money(stats.floor)}</b><span>minimum seller return</span></article>
       </section>
+      <section className="capabilities"><p className="eyebrow">What you can do</p><div><article><b>01 · List stock</b><span>Publish one inventory pool with its own protected floor and decay schedule.</span></article><article><b>02 · Build bundles</b><span>Reserve pieces from multiple listings and sell the composition atomically.</span></article><article><b>03 · Defend the floor</b><span>Use volume breaks and compounded decay without settling below your minimum.</span></article><article><b>04 · Exit inventory</b><span>Pause fixed-price selling or send unreserved remainder to auction.</span></article></div></section>
       <section className="section-head"><div><p className="eyebrow">Price runway</p><h2>Inventory in motion</h2></div><Link className="text-link" to="/seller/offers">Manage all offers →</Link></section>
       <div className="offer-grid">{offers.data?.slice(0, 4).map((offer) => <OfferCard key={offer.id} offer={offer} />)}</div>
     </main>
@@ -105,8 +131,9 @@ function SellerDashboard() {
 function OfferCard({ offer }: { offer: Offer }) {
   return (
     <Link className="offer-card" to={`/seller/offers/${offer.id}`}>
-      <div className="offer-top"><span className={`status ${offer.status}`}>{offer.status}</span><span className="mono">{offer.remaining_quantity}/{offer.original_quantity} units</span></div>
+      <div className="offer-top"><span className={`status ${offer.status}`}>{offer.is_bundle ? 'bundle' : offer.status}</span><span className="mono">{offer.available_quantity}/{offer.original_quantity} available</span></div>
       <h3>{offer.title}</h3><p>{offer.category} · grade {offer.grade} · {offer.country ?? 'origin open'}</p>
+      {offer.reserved_quantity > 0 && <p className="reservation-note">{offer.reserved_quantity} units protected inside active bundles</p>}
       <LiquidationRunway offer={offer} />
     </Link>
   )
@@ -115,7 +142,46 @@ function OfferCard({ offer }: { offer: Offer }) {
 function OfferList() {
   const { suppliers, sellerId, setSellerId } = useSeller()
   const offers = useQuery({ queryKey: ['offers', sellerId], queryFn: () => api.offers(sellerId), enabled: !!sellerId })
-  return <main><section className="section-head"><div><p className="eyebrow">Inventory ledger</p><h1>Offers</h1></div><select value={sellerId} onChange={(e) => setSellerId(Number(e.target.value))}>{suppliers.data?.map(s => <option key={s.participant_id} value={s.participant_id}>{s.name}</option>)}</select></section><div className="offer-grid">{offers.data?.map(offer => <OfferCard key={offer.id} offer={offer} />)}</div></main>
+  return <main><section className="section-head"><div><p className="eyebrow">Inventory ledger</p><h1>Offers</h1><p className="lede">A listing sells one stock pool. A bundle locks selected quantities from two or more listings into one atomic offer.</p></div><div className="list-actions"><select value={sellerId} onChange={(e) => setSellerId(Number(e.target.value))}>{suppliers.data?.map(s => <option key={s.participant_id} value={s.participant_id}>{s.name}</option>)}</select><Link className="button-link secondary-link" to="/seller/bundles/new">Build bundle</Link><Link className="button-link" to="/seller/offers/new">Create listing</Link></div></section>{offers.data?.length === 0 ? <div className="empty-state"><b>No offers yet.</b><span>Create a listing for one SKU pool, or import scraped inventory.</span></div> : <div className="offer-grid">{offers.data?.map(offer => <OfferCard key={offer.id} offer={offer} />)}</div>}</main>
+}
+
+function CreateOffer() {
+  const { suppliers, sellerId, setSellerId } = useSeller()
+  const navigate = useNavigate()
+  const mutation = useMutation({
+    mutationFn: api.createOffer,
+    onSuccess: (offer) => navigate(`/seller/offers/${offer.id}`),
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const quantity = Number(form.get('quantity'))
+    const tierRows = [
+      [Number(form.get('tier1Quantity')), Number(form.get('tier1Discount'))],
+      [Number(form.get('tier2Quantity')), Number(form.get('tier2Discount'))],
+    ]
+    mutation.mutate({
+      supplier_id: sellerId,
+      title: form.get('title'),
+      description: form.get('description'),
+      category: form.get('category'),
+      grade: form.get('grade'),
+      country: form.get('country') || null,
+      quantity,
+      base_unit_price: Number(form.get('basePrice')),
+      floor_unit_price: Number(form.get('floorPrice')),
+      decay_percent: Number(form.get('decay')) / 100,
+      decay_interval_seconds: Number(form.get('interval')),
+      tiers: tierRows
+        .filter(([minimum]) => minimum > 0 && minimum <= quantity)
+        .map(([minimum, discount]) => ({
+          min_quantity: minimum,
+          discount_percent: discount / 100,
+        })),
+      semantic_tags: String(form.get('tags')).split(',').map((tag) => tag.trim()).filter(Boolean),
+    })
+  }
+  return <main><Link className="text-link" to="/seller/offers">← Offers</Link><section className="builder-layout listing-builder"><div><p className="eyebrow">New inventory offer</p><h1>Set the runway.<br />Protect the floor.</h1><p className="lede">Your listing opens at the base unit price, compounds down on your schedule, and never settles below the floor—even after volume discounts.</p></div><form onSubmit={submit}><label>Seller<select value={sellerId} onChange={(event) => setSellerId(Number(event.target.value))}>{suppliers.data?.map((supplier) => <option key={supplier.participant_id} value={supplier.participant_id}>{supplier.name}</option>)}</select></label><label>Listing title<input name="title" required placeholder="Levi's 501 mixed waist bale" /></label><label>Description<textarea name="description" placeholder="Describe brands, sizes, condition, and assortment." /></label><div className="form-row"><label>Category<input name="category" required defaultValue="denim" /></label><label>Grade<input name="grade" required defaultValue="A/B" /></label><label>Country<input name="country" placeholder="UK" /></label></div><div className="form-row"><label>Total units<input name="quantity" type="number" min="1" required defaultValue="50" /></label><label>Base price / unit (£)<input name="basePrice" type="number" min=".01" step=".01" required defaultValue="10" /></label><label>Floor / unit (£)<input name="floorPrice" type="number" min=".01" step=".01" required defaultValue="6.5" /></label></div><div className="form-row"><label>Decay per interval (%)<input name="decay" type="number" min="0" max="99" step=".1" defaultValue="2" /></label><label>Interval (seconds)<input name="interval" type="number" min="1" defaultValue="3600" /></label><label>Semantic tags<input name="tags" defaultValue="denim, vintage, jeans" /></label></div><fieldset><legend>Volume breaks</legend><div className="form-row"><label>Tier 1 quantity<input name="tier1Quantity" type="number" min="1" defaultValue="10" /></label><label>Tier 1 discount (%)<input name="tier1Discount" type="number" min="0" max="99" defaultValue="5" /></label><span /></div><div className="form-row"><label>Tier 2 quantity<input name="tier2Quantity" type="number" min="1" defaultValue="25" /></label><label>Tier 2 discount (%)<input name="tier2Discount" type="number" min="0" max="99" defaultValue="10" /></label><span /></div></fieldset><button className="primary" disabled={mutation.isPending}>{mutation.isPending ? 'Creating listing…' : 'Create active listing'}</button>{mutation.error && <p className="error">{mutation.error.message}</p>}</form></section></main>
 }
 
 function OfferDetail() {

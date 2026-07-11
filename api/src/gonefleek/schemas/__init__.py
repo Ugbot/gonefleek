@@ -226,6 +226,48 @@ class InventoryOfferRead(BaseModel):
     semantic_tags: list[str]
     created_at: datetime
     updated_at: datetime
+    available_quantity: int = 0
+    reserved_quantity: int = 0
+    external_id: str | None = None
+    is_bundle: bool = False
+
+
+class BundleComponentInput(BaseModel):
+    offer_id: int
+    quantity: int = Field(gt=0)
+
+
+class BundleCreate(BaseModel):
+    supplier_id: int
+    title: str = Field(min_length=3, max_length=200)
+    description: str = ""
+    components: list[BundleComponentInput] = Field(min_length=2)
+    discount_percent: float = Field(default=0.05, ge=0, lt=1)
+    decay_percent: float = Field(default=0.01, ge=0, lt=1)
+    decay_interval_seconds: int = Field(default=3600, gt=0)
+    semantic_tags: list[str] = Field(default_factory=list)
+
+
+class BundleComponentRead(BaseModel):
+    offer_id: int
+    title: str
+    reserved_quantity: int
+    available_quantity: int
+    unit_price: float
+    floor_unit_price: float
+
+
+class BundleRead(BaseModel):
+    id: int
+    bundle_offer_id: int
+    supplier_id: int
+    title: str
+    status: str
+    discount_percent: float
+    total_quantity: int
+    base_total: float
+    floor_total: float
+    components: list[BundleComponentRead]
 
 
 class ConsignmentFillRead(BaseModel):
@@ -280,6 +322,15 @@ class ConsignmentOrderRead(BaseModel):
     killed_reason: str | None
     fills: list[ConsignmentFillRead]
     created_at: datetime
+
+
+class DemoRunRead(BaseModel):
+    id: int
+    seed: int
+    status: str
+    phase: str
+    started_at: datetime
+    completed_at: datetime | None
 
 
 class SyntheticSeedRequest(BaseModel):
