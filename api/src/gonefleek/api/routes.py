@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from gonefleek.cache import cache_service
 from gonefleek.database import get_session
 from gonefleek.models.entities import LotStatus, ParticipantRole
+from gonefleek.ontology import ontology_sync
 from gonefleek.schemas import (
     BidCreate,
     BidRead,
@@ -19,13 +21,19 @@ from gonefleek.services.market_maker import MarketMakerService
 router = APIRouter(prefix="/api/v1")
 
 
-def get_market_maker(session: AsyncSession = Depends(get_session)) -> MarketMakerService:
+def get_market_maker(
+    session: AsyncSession = Depends(get_session),
+) -> MarketMakerService:
     return MarketMakerService(session)
 
 
 @router.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "cache_backend": cache_service.backend(),
+        "ontology_status": ontology_sync.status.value,
+    }
 
 
 @router.post("/participants", response_model=ParticipantRead, status_code=201)
@@ -64,8 +72,15 @@ async def list_lots(
     status: LotStatusSchema | None = Query(default=None),
     service: MarketMakerService = Depends(get_market_maker),
 ) -> list[LotRead]:
+    status_key = status.value if status else None
+    cached = cache_service.get_lots(status_key)
+    if cached is not None:
+        return [LotRead.model_validate(item) for item in cached]
+
     db_status = LotStatus(status.value) if status else None
-    return await service.list_lots(db_status)
+    lots = await service.list_lots(db_status)
+    cache_service.set_lots(status_key, [lot.model_dump(mode="json") for lot in lots])
+    return lots
 
 
 @router.get("/lots/{lot_id}", response_model=LotRead)
@@ -73,9 +88,14 @@ async def get_lot(
     lot_id: int,
     service: MarketMakerService = Depends(get_market_maker),
 ) -> LotRead:
+    cached = cache_service.get_lot(lot_id)
+    if cached is not None:
+        return LotRead.model_validate(cached)
+
     lot = await service.get_lot(lot_id)
     if lot is None:
         raise HTTPException(status_code=404, detail="Lot not found")
+    cache_service.set_lot(lot_id, lot.model_dump(mode="json"))
     return lot
 
 
@@ -96,7 +116,13 @@ async def list_bids(
     lot_id: int,
     service: MarketMakerService = Depends(get_market_maker),
 ) -> list[BidRead]:
-    return await service.list_bids(lot_id)
+    cached = cache_service.get_bids(lot_id)
+    if cached is not None:
+        return [BidRead.model_validate(item) for item in cached]
+
+    bids = await service.list_bids(lot_id)
+    cache_service.set_bids(lot_id, [bid.model_dump(mode="json") for bid in bids])
+    return bids
 
 
 @router.post("/lots/{lot_id}/bids", response_model=BidRead, status_code=201)

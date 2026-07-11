@@ -1,12 +1,26 @@
 import asyncio
 import logging
+from dataclasses import dataclass
 
+from gonefleek.cache import init_cyredis
 from gonefleek.config import settings
 from gonefleek.database import SessionLocal, init_db
 from gonefleek.data.importer import DataImporter
+from gonefleek.ontology import ontology_sync
 from gonefleek.services.market_maker import MarketMakerService
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class BackgroundRuntime:
+    stop_event: asyncio.Event
+    tasks: list[asyncio.Task[None]]
+
+    async def stop(self) -> None:
+        self.stop_event.set()
+        await asyncio.gather(*self.tasks)
+        await ontology_sync.stop()
 
 
 async def seed_startup_data() -> None:
@@ -29,15 +43,21 @@ async def run_auction_engine(stop_event: asyncio.Event) -> None:
             logger.exception("Auction engine tick failed")
 
         try:
-            await asyncio.wait_for(stop_event.wait(), timeout=settings.dutch_tick_seconds)
+            await asyncio.wait_for(
+                stop_event.wait(), timeout=settings.dutch_tick_seconds
+            )
             break
         except asyncio.TimeoutError:
             continue
 
 
-async def startup() -> asyncio.Event:
+async def startup() -> BackgroundRuntime:
     await init_db()
+    init_cyredis()
     await seed_startup_data()
     stop_event = asyncio.Event()
-    asyncio.create_task(run_auction_engine(stop_event))
-    return stop_event
+    auction_task = asyncio.create_task(
+        run_auction_engine(stop_event), name="auction-engine"
+    )
+    await ontology_sync.start()
+    return BackgroundRuntime(stop_event=stop_event, tasks=[auction_task])

@@ -1,0 +1,38 @@
+services:
+  qlever-init:
+    image: docker.io/adfreiburg/qlever:latest
+    user: root
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "chown -R ${QLEVER_UID:-12345}:${QLEVER_GID:-12345} /data; chmod 0777 /data"
+    volumes:
+      - qlever-data:/data
+    restart: "no"
+
+  qlever:
+    image: docker.io/adfreiburg/qlever:latest
+    restart: unless-stopped
+    working_dir: /data
+    environment:
+      UID: "${QLEVER_UID:-12345}"
+      GID: "${QLEVER_GID:-12345}"
+    command:
+      - -c
+      - "QLEVER_ACCESS_TOKEN=${GONEFLEEK_QLEVER_ACCESS_TOKEN:-gonefleek-local-development} /ontology/start-qlever.sh"
+    depends_on:
+      qlever-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${QLEVER_PORT:-7019}:7019"
+    volumes:
+      - qlever-data:/data
+      - ./ontology:/ontology:ro
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/7019'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  qlever-data:

@@ -1,0 +1,23 @@
+[data]
+NAME = gonefleek
+DESCRIPTION = GoneFleek internal market ontology
+
+[index]
+INPUT_FILES = gonefleek.ttl
+CAT_INPUT_FILES = cat ${index:INPUT_FILES}
+PARALLEL_PARSING = false
+SETTINGS_JSON = { "ascii-prefixes-only": false, "num-triples-per-batch": 100000 }
+STXXL_MEMORY = 1G
+
+[server]
+PORT = 7019
+MEMORY_FOR_QUERIES = 1G
+CACHE_MAX_SIZE = 512M
+CACHE_MAX_SIZE_SINGLE_ENTRY = 128M
+CACHE_MAX_NUM_ENTRIES = 100
+TIMEOUT = 30s
+PERSIST_UPDATES = true
+
+[runtime]
+SYSTEM = native
+IMAGE = docker.io/adfreiburg/qlever:latest

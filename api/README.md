@@ -2,7 +2,7 @@
 
 Realtime market maker FastAPI service for the getfleek.com hackathon.
 
-No Fleek API integration — powered by **synthetic data** and **scraped JSON listings**.
+No Fleek API integration — powered by **synthetic data** and **scraped JSON listings** (agentkit scraper).
 
 ## Quick start
 
@@ -13,6 +13,9 @@ uv run gonefleek
 ```
 
 Open http://127.0.0.1:8000 for the demo UI, or http://127.0.0.1:8000/docs for the OpenAPI explorer.
+
+Health reports both the CyRedis backend and the internal ontology projection
+state: `GET /api/v1/health`.
 
 On first boot the app auto-loads:
 - synthetic suppliers, buyers, and lots
@@ -48,3 +51,83 @@ uv run gonefleek-seed scraped --all
 - `POST /api/v1/lots/{id}/instant-buy` — buy at ask immediately
 - `WS /ws/market` — global realtime feed
 - `WS /ws/lots/{id}` — lot-specific feed
+
+## QLever ontology projection
+
+The API maintains an internal RDF projection in the local QLever service.
+SQLite is authoritative; QLever is a recoverable read model and never sits on
+the critical path for a bid or auction transition.
+
+The vocabulary in `../ontology/gonefleek.ttl` defines:
+
+- participants specialized as suppliers and buyers
+- lots, bids, ownership, bidding, and winning-bid relationships
+- prices, quantities, grades, provenance, and timestamps
+- SKOS concepts for auction type, lot/bid status, and data source
+- a small clothing category hierarchy; unknown category strings become stable
+  concepts beneath `VintageClothing`
+
+Dynamic resources use stable `urn:gonefleek:` identifiers and are stored in
+the named graph `urn:gonefleek:graph:market`. The static OWL/SKOS vocabulary
+remains in QLever's default graph.
+
+### Start and configure
+
+Start QLever from the repository root before the API:
+
+```bash
+docker compose up -d qlever
+cd api
+uv run gonefleek
+```
+
+Relevant API settings:
+
+```bash
+GONEFLEEK_ONTOLOGY_ENABLED=true
+GONEFLEEK_QLEVER_URL=http://127.0.0.1:7019
+GONEFLEEK_QLEVER_ACCESS_TOKEN=gonefleek-local-development
+GONEFLEEK_ONTOLOGY_TIMEOUT_SECONDS=5
+GONEFLEEK_ONTOLOGY_SYNC_BATCH_SIZE=100
+GONEFLEEK_ONTOLOGY_RETRY_SECONDS=2
+```
+
+The access token must match the value passed to Docker Compose. It is used only
+for internal SPARQL updates and is neither logged nor returned by the API.
+QLever is bound to loopback, and FastAPI exposes no SPARQL, graph browsing,
+market-mining, or graph-management route.
+
+`ontology_status` in `/api/v1/health` is one of `ready`, `syncing`,
+`unavailable`, or `disabled`. An unavailable graph does not make the market API
+unhealthy.
+
+### Reconciliation and persistence
+
+Startup performs a full SQLite-to-QLever reconciliation after data seeding.
+Subsequent entity changes are deduplicated and written in bounded batches.
+Failed batches remain queued with bounded exponential backoff.
+
+Operators can request the same full reconciliation locally:
+
+```bash
+uv run gonefleek-ontology reconcile
+```
+
+QLever indexes and update state live in the Compose named volume. A normal
+`docker compose down` preserves them. `docker compose down -v` intentionally
+removes that generated state, after which `docker compose up -d qlever`
+rebuilds the static index and the API repopulates the market graph.
+
+### Integration verification
+
+The integration suite uses a real QLever instance; it does not mock the graph
+service:
+
+```bash
+QLEVER_TEST_CONTAINER=<qlever-container-name> \
+  uv run pytest -q tests/integration/test_ontology.py
+```
+
+`QLEVER_TEST_URL` and `QLEVER_TEST_ACCESS_TOKEN` override the default local
+endpoint and token. Setting `QLEVER_TEST_CONTAINER` enables the outage/restart
+recovery test using Podman; without it, only that test is skipped.

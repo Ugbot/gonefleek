@@ -49,5 +49,9 @@ class EventBus:
 
         await asyncio.gather(*(handler(event) for handler in handlers), return_exceptions=True)
 
+        from gonefleek.cache import cache_service
+
+        cache_service.append_market_event(event.model_dump(mode="json"))
+
 
 event_bus = EventBus()

@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from gonefleek.cache import cache_service
 from gonefleek.config import settings
 from gonefleek.models.entities import (
     AuctionType,
@@ -15,6 +16,7 @@ from gonefleek.models.entities import (
     Participant,
     ParticipantRole,
 )
+from gonefleek.ontology import ResourceKind, ontology_sync
 from gonefleek.schemas import (
     BidCreate,
     BidRead,
@@ -42,9 +44,12 @@ class MarketMakerService:
         self.session.add(participant)
         await self.session.commit()
         await self.session.refresh(participant)
+        ontology_sync.enqueue(ResourceKind.PARTICIPANT, participant.id)
         return ParticipantRead.model_validate(participant)
 
-    async def list_participants(self, role: ParticipantRole | None = None) -> list[ParticipantRead]:
+    async def list_participants(
+        self, role: ParticipantRole | None = None
+    ) -> list[ParticipantRead]:
         query = select(Participant).order_by(Participant.created_at.desc())
         if role is not None:
             query = query.where(Participant.role == role)
@@ -87,6 +92,7 @@ class MarketMakerService:
         self.session.add(lot)
         await self.session.commit()
         await self.session.refresh(lot)
+        ontology_sync.enqueue(ResourceKind.LOT, lot.id)
         return LotRead.model_validate(lot)
 
     async def list_lots(self, status: LotStatus | None = None) -> list[LotRead]:
@@ -123,13 +129,21 @@ class MarketMakerService:
 
         await self.session.commit()
         await self.session.refresh(lot)
+        ontology_sync.enqueue(ResourceKind.LOT, lot.id)
         lot_read = LotRead.model_validate(lot)
         await event_bus.publish(
-            MarketEvent(event="lot_live", lot_id=lot.id, payload=lot_read.model_dump(mode="json"))
+            MarketEvent(
+                event="lot_live",
+                lot_id=lot.id,
+                payload=lot_read.model_dump(mode="json"),
+            )
         )
+        cache_service.invalidate_lots(lot.id)
         return lot_read
 
-    async def place_bid(self, lot_id: int, data: BidCreate) -> tuple[BidRead, LotMatchResult | None]:
+    async def place_bid(
+        self, lot_id: int, data: BidCreate
+    ) -> tuple[BidRead, LotMatchResult | None]:
         lot = await self._get_lot_for_update(lot_id)
         if lot.status != LotStatus.LIVE:
             raise ValueError("Bids can only be placed on live lots")
@@ -142,6 +156,7 @@ class MarketMakerService:
         if lot.ends_at and now > lot.ends_at:
             lot.status = LotStatus.EXPIRED
             await self.session.commit()
+            ontology_sync.enqueue(ResourceKind.LOT, lot.id)
             raise ValueError("Auction has expired")
 
         match_result: LotMatchResult | None = None
@@ -151,7 +166,7 @@ class MarketMakerService:
             if data.amount < minimum:
                 raise ValueError(f"Bid must be at least {minimum:.2f}")
 
-            await self._outbid_existing(lot)
+            outbid_ids = await self._outbid_existing(lot)
             bid = Bid(
                 lot_id=lot.id,
                 buyer_id=data.buyer_id,
@@ -161,11 +176,21 @@ class MarketMakerService:
             self.session.add(bid)
             lot.current_price = data.amount
 
-            if lot.ends_at and (lot.ends_at - now).total_seconds() < settings.auction_extension_seconds:
-                lot.ends_at = now + timedelta(seconds=settings.auction_extension_seconds)
+            if (
+                lot.ends_at
+                and (lot.ends_at - now).total_seconds()
+                < settings.auction_extension_seconds
+            ):
+                lot.ends_at = now + timedelta(
+                    seconds=settings.auction_extension_seconds
+                )
 
             await self.session.commit()
             await self.session.refresh(bid)
+            ontology_sync.enqueue(ResourceKind.LOT, lot.id)
+            ontology_sync.enqueue(ResourceKind.BID, bid.id)
+            for outbid_id in outbid_ids:
+                ontology_sync.enqueue(ResourceKind.BID, outbid_id)
 
             bid_read = BidRead.model_validate(bid)
             await event_bus.publish(
@@ -196,6 +221,8 @@ class MarketMakerService:
             self.session.add(bid)
             await self.session.commit()
             await self.session.refresh(bid)
+            ontology_sync.enqueue(ResourceKind.LOT, lot.id)
+            ontology_sync.enqueue(ResourceKind.BID, bid.id)
             bid_read = BidRead.model_validate(bid)
             await event_bus.publish(
                 MarketEvent(
@@ -209,6 +236,7 @@ class MarketMakerService:
             )
             match_result = await self._match_lot(lot, bid)
 
+        cache_service.invalidate_lots(lot_id)
         return bid_read, match_result
 
     async def instant_buy(self, lot_id: int, buyer_id: int) -> LotMatchResult:
@@ -220,7 +248,7 @@ class MarketMakerService:
         if buyer is None or buyer.role != ParticipantRole.BUYER:
             raise ValueError("buyer_id must reference an existing buyer")
 
-        await self._outbid_existing(lot)
+        outbid_ids = await self._outbid_existing(lot)
         bid = Bid(
             lot_id=lot.id,
             buyer_id=buyer_id,
@@ -231,6 +259,10 @@ class MarketMakerService:
         lot.current_price = lot.ask_price
         await self.session.commit()
         await self.session.refresh(bid)
+        ontology_sync.enqueue(ResourceKind.LOT, lot.id)
+        ontology_sync.enqueue(ResourceKind.BID, bid.id)
+        for outbid_id in outbid_ids:
+            ontology_sync.enqueue(ResourceKind.BID, outbid_id)
         return await self._match_lot(lot, bid)
 
     async def tick_dutch_auctions(self) -> list[LotRead]:
@@ -282,6 +314,8 @@ class MarketMakerService:
             updated.append(LotRead.model_validate(lot))
 
         await self.session.commit()
+        for lot in updated:
+            ontology_sync.enqueue(ResourceKind.LOT, lot.id)
         return updated
 
     async def finalize_expired_auctions(self) -> list[LotMatchResult]:
@@ -307,6 +341,7 @@ class MarketMakerService:
                 lot.status = LotStatus.EXPIRED
                 await self.session.commit()
                 await self.session.refresh(lot)
+                ontology_sync.enqueue(ResourceKind.LOT, lot.id)
                 await event_bus.publish(
                     MarketEvent(
                         event="lot_expired",
@@ -343,12 +378,14 @@ class MarketMakerService:
             return max(lot.reserve_price, lot.min_bid_increment)
         return current_winning + lot.min_bid_increment
 
-    async def _outbid_existing(self, lot: Lot) -> None:
+    async def _outbid_existing(self, lot: Lot) -> list[int]:
         result = await self.session.execute(
             select(Bid).where(Bid.lot_id == lot.id, Bid.status == BidStatus.WINNING)
         )
+        outbid_ids: list[int] = []
         for bid in result.scalars().all():
             bid.status = BidStatus.OUTBID
+            outbid_ids.append(bid.id)
             await event_bus.publish(
                 MarketEvent(
                     event="bid_outbid",
@@ -356,6 +393,7 @@ class MarketMakerService:
                     payload={"bid_id": bid.id, "buyer_id": bid.buyer_id},
                 )
             )
+        return outbid_ids
 
     def _highest_bid(self, bids: list[Bid]) -> Bid | None:
         active = [b for b in bids if b.status in {BidStatus.WINNING, BidStatus.ACTIVE}]
@@ -372,6 +410,8 @@ class MarketMakerService:
         await self.session.commit()
         await self.session.refresh(lot)
         await self.session.refresh(winning_bid)
+        ontology_sync.enqueue(ResourceKind.LOT, lot.id)
+        ontology_sync.enqueue(ResourceKind.BID, winning_bid.id)
 
         result = LotMatchResult(
             lot=LotRead.model_validate(lot),
@@ -385,4 +425,5 @@ class MarketMakerService:
                 payload=result.model_dump(mode="json"),
             )
         )
+        cache_service.invalidate_lots(lot.id)
         return result

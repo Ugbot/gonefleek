@@ -21,5 +21,16 @@ class Settings(BaseSettings):
     import_scraped_on_startup: bool = True
     go_live_on_seed: bool = True
 
+    cache_enabled: bool = True
+    cache_ttl_seconds: int = 30
+    cyredis_namespace: str = "gonefleek"
+
+    ontology_enabled: bool = True
+    qlever_url: str = "http://127.0.0.1:7019"
+    qlever_access_token: str = "gonefleek-local-development"
+    ontology_timeout_seconds: float = 5.0
+    ontology_sync_batch_size: int = 100
+    ontology_retry_seconds: float = 2.0
+
 
 settings = Settings()

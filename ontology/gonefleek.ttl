@@ -1,0 +1,230 @@
+@prefix gf: <https://gonefleek.local/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+gf:MarketOntology a owl:Ontology ;
+    rdfs:label "GoneFleek market ontology"@en ;
+    rdfs:comment "Internal vocabulary for the GoneFleek realtime wholesale market maker."@en .
+
+gf:Participant a owl:Class ;
+    rdfs:label "Participant"@en .
+
+gf:Supplier a owl:Class ;
+    rdfs:subClassOf gf:Participant ;
+    rdfs:label "Supplier"@en .
+
+gf:Buyer a owl:Class ;
+    rdfs:subClassOf gf:Participant ;
+    rdfs:label "Buyer"@en .
+
+gf:Lot a owl:Class ;
+    rdfs:label "Auction lot"@en .
+
+gf:Bid a owl:Class ;
+    rdfs:label "Bid"@en .
+
+gf:suppliedBy a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range gf:Supplier .
+
+gf:offersLot a owl:ObjectProperty ;
+    owl:inverseOf gf:suppliedBy ;
+    rdfs:domain gf:Supplier ;
+    rdfs:range gf:Lot .
+
+gf:bidOn a owl:ObjectProperty ;
+    rdfs:domain gf:Bid ;
+    rdfs:range gf:Lot .
+
+gf:placedBy a owl:ObjectProperty ;
+    rdfs:domain gf:Bid ;
+    rdfs:range gf:Buyer .
+
+gf:hasBid a owl:ObjectProperty ;
+    owl:inverseOf gf:bidOn ;
+    rdfs:domain gf:Lot ;
+    rdfs:range gf:Bid .
+
+gf:winningBid a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range gf:Bid .
+
+gf:category a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range skos:Concept .
+
+gf:auctionType a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range skos:Concept .
+
+gf:lotStatus a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range skos:Concept .
+
+gf:bidStatus a owl:ObjectProperty ;
+    rdfs:domain gf:Bid ;
+    rdfs:range skos:Concept .
+
+gf:dataSource a owl:ObjectProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range skos:Concept .
+
+gf:name a owl:DatatypeProperty ;
+    rdfs:domain gf:Participant ;
+    rdfs:range xsd:string .
+
+gf:email a owl:DatatypeProperty ;
+    rdfs:domain gf:Participant ;
+    rdfs:range xsd:string .
+
+gf:title a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:string .
+
+gf:description a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:string .
+
+gf:grade a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:string .
+
+gf:quantity a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:integer .
+
+gf:reservePrice a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:decimal .
+
+gf:askPrice a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:decimal .
+
+gf:floorPrice a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:decimal .
+
+gf:currentPrice a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:decimal .
+
+gf:minBidIncrement a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:decimal .
+
+gf:bidAmount a owl:DatatypeProperty ;
+    rdfs:domain gf:Bid ;
+    rdfs:range xsd:decimal .
+
+gf:country a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:string .
+
+gf:sourceUrl a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:anyURI .
+
+gf:externalId a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:string .
+
+gf:imageUrl a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:anyURI .
+
+gf:createdAt a owl:DatatypeProperty ;
+    rdfs:range xsd:dateTime .
+
+gf:updatedAt a owl:DatatypeProperty ;
+    rdfs:range xsd:dateTime .
+
+gf:endsAt a owl:DatatypeProperty ;
+    rdfs:domain gf:Lot ;
+    rdfs:range xsd:dateTime .
+
+gf:CategoryScheme a skos:ConceptScheme ;
+    skos:prefLabel "Wholesale clothing categories"@en .
+
+gf:VintageClothing a skos:Concept ;
+    skos:topConceptOf gf:CategoryScheme ;
+    skos:prefLabel "Vintage clothing"@en .
+
+gf:Denim a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Denim"@en .
+
+gf:Tops a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Tops"@en .
+
+gf:Outerwear a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Outerwear"@en .
+
+gf:Knitwear a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Knitwear"@en .
+
+gf:Bottoms a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Bottoms"@en .
+
+gf:Sportswear a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Sportswear"@en .
+
+gf:Accessories a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Accessories"@en .
+
+gf:Footwear a skos:Concept ;
+    skos:inScheme gf:CategoryScheme ;
+    skos:broader gf:VintageClothing ;
+    skos:prefLabel "Footwear"@en .
+
+gf:AuctionTypeScheme a skos:ConceptScheme ;
+    skos:prefLabel "Auction types"@en .
+
+gf:EnglishAuction a skos:Concept ;
+    skos:inScheme gf:AuctionTypeScheme ;
+    skos:prefLabel "English auction"@en .
+
+gf:DutchAuction a skos:Concept ;
+    skos:inScheme gf:AuctionTypeScheme ;
+    skos:prefLabel "Dutch auction"@en .
+
+gf:LotStatusScheme a skos:ConceptScheme ;
+    skos:prefLabel "Lot statuses"@en .
+
+gf:DraftLot a skos:Concept ; skos:inScheme gf:LotStatusScheme ; skos:prefLabel "Draft"@en .
+gf:LiveLot a skos:Concept ; skos:inScheme gf:LotStatusScheme ; skos:prefLabel "Live"@en .
+gf:MatchedLot a skos:Concept ; skos:inScheme gf:LotStatusScheme ; skos:prefLabel "Matched"@en .
+gf:ExpiredLot a skos:Concept ; skos:inScheme gf:LotStatusScheme ; skos:prefLabel "Expired"@en .
+gf:CancelledLot a skos:Concept ; skos:inScheme gf:LotStatusScheme ; skos:prefLabel "Cancelled"@en .
+
+gf:BidStatusScheme a skos:ConceptScheme ;
+    skos:prefLabel "Bid statuses"@en .
+
+gf:ActiveBid a skos:Concept ; skos:inScheme gf:BidStatusScheme ; skos:prefLabel "Active"@en .
+gf:OutbidBid a skos:Concept ; skos:inScheme gf:BidStatusScheme ; skos:prefLabel "Outbid"@en .
+gf:WinningBid a skos:Concept ; skos:inScheme gf:BidStatusScheme ; skos:prefLabel "Winning"@en .
+gf:MatchedBid a skos:Concept ; skos:inScheme gf:BidStatusScheme ; skos:prefLabel "Matched"@en .
+gf:RejectedBid a skos:Concept ; skos:inScheme gf:BidStatusScheme ; skos:prefLabel "Rejected"@en .
+
+gf:DataSourceScheme a skos:ConceptScheme ;
+    skos:prefLabel "Market data sources"@en .
+
+gf:ManualSource a skos:Concept ; skos:inScheme gf:DataSourceScheme ; skos:prefLabel "Manual"@en .
+gf:SyntheticSource a skos:Concept ; skos:inScheme gf:DataSourceScheme ; skos:prefLabel "Synthetic"@en .
+gf:ScrapedSource a skos:Concept ; skos:inScheme gf:DataSourceScheme ; skos:prefLabel "Scraped"@en .

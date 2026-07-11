@@ -1,2 +1,5 @@
 [tool.uv.workspace]
-members = ["api", "bidding-tools"]
+members = ["api", "bidding-tools", "scraping-tools"]
+
+[tool.uv.sources]
+agentkit = { path = "../imperial_hack/libs/agentkit" }

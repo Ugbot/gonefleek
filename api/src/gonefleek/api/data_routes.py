@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from gonefleek.cache import cache_service
 from gonefleek.config import settings
 from gonefleek.data.generators import ScrapedDataLoader
 from gonefleek.data.importer import DataImporter
@@ -54,7 +55,10 @@ async def import_all_scraped_data(
     duration_minutes: int = 60,
     importer: DataImporter = Depends(get_importer),
 ) -> DataImportResult:
-    return await importer.import_all_scraped(
+    result = await importer.import_all_scraped(
         go_live=go_live,
         duration_minutes=duration_minutes,
     )
+    cache_service.invalidate_lots()
+    cache_service.set_scrape_status(result.model_dump(mode="json"))
+    return result

@@ -12,9 +12,11 @@ from gonefleek.websocket.manager import handle_global_feed, handle_lot_feed
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    stop_event = await startup()
-    yield
-    stop_event.set()
+    runtime = await startup()
+    try:
+        yield
+    finally:
+        await runtime.stop()
 
 
 app = FastAPI(
